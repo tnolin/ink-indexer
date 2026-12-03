@@ -8,6 +8,10 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 - Indexer: launches from Hookit's URC-5 and URC-5 404 factories are indexed.
 
+### Security
+
+- `ws` updated to 8.23 for GHSA-37g9-w4hg-h9qr.
+
 ## [indexer-v0.9.0] - 2026-11-29
 
 ### Added
