@@ -3,7 +3,7 @@ import type { Address, Hex } from "viem"
 /**
  * The launch factories that create a token already trading in a Uniswap v4 pool. The first three
  * are the original generation, then Factory C, then the DN404 factory, then the URC-5 and URC-5 404
- * factories that launch anti-vamp coins. All emit the same events.
+ * factories. All emit the same events.
  */
 export const HOOKIT_MASTER_FACTORIES: ReadonlySet<Address> = new Set([
   "0xab6eae3092ae574bef0a16505fdf137072dcafdd",
