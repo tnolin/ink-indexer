@@ -11,3 +11,5 @@ allowBuilds:
   '@embedded-postgres/linux-x64': true
   '@embedded-postgres/windows-x64': true
   esbuild: true
+overrides:
+  "ws@>=8.0.0 <8.23.0": ">=8.23.0 <9"

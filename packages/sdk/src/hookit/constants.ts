@@ -2,7 +2,8 @@ import type { Address, Hex } from "viem"
 
 /**
  * The launch factories that create a token already trading in a Uniswap v4 pool. The first three
- * are the original generation, then Factory C, then the DN404 factory. All emit the same events.
+ * are the original generation, then Factory C, then the DN404 factory, then the URC-5 and URC-5 404
+ * factories. All emit the same events.
  */
 export const HOOKIT_MASTER_FACTORIES: ReadonlySet<Address> = new Set([
   "0xab6eae3092ae574bef0a16505fdf137072dcafdd",
@@ -10,6 +11,8 @@ export const HOOKIT_MASTER_FACTORIES: ReadonlySet<Address> = new Set([
   "0x99c6f8921858660881186296c39a07d1b30dc039",
   "0x145c3f3560c23fda93ea79f2efeb7f33d8a9ff3e",
   "0x670415f86826912e1dd167a41650da1a02aae7d6",
+  "0x4c19f35350bea820837f16a0fc6c595905582d9f",
+  "0xbc12e28d34e9d7da1a11f10ba98090fcfe7bd00f",
 ])
 
 /** The bonding-curve factory: tokens trade on a curve and graduate into a GraduatedFeeHook pool. */

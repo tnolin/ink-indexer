@@ -1207,6 +1207,38 @@ describe("Hookit trust and malformed input", () => {
     }
   })
 
+  const FACTORY_C: Address = "0x145c3f3560c23fda93ea79f2efeb7f33d8a9ff3e"
+  const URC5_FACTORIES: Record<string, Address> = {
+    "URC-5": "0x4c19f35350bea820837f16a0fc6c595905582d9f",
+    "URC-5 404": "0xbc12e28d34e9d7da1a11f10ba98090fcfe7bd00f",
+  }
+
+  // No launch from the URC-5 factories existed when these were written, so Factory C's recorded launch
+  // (same events, same HookRegistry) stands in with its address replaced.
+  it.each(Object.entries(URC5_FACTORIES))(
+    "a Master launch from the %s factory is indexed like Factory C's",
+    async (_name, factory) => {
+      const t = await setup()
+      try {
+        const f = t.seed("hookit-bloop-launch")
+        t.chain.logs = t.chain.logs.map((l) =>
+          l.address === FACTORY_C ? { ...l, address: factory } : l,
+        )
+        const batch = await t.ingest(f.blockNumber)
+        const [launch] = launchesOf(batch)
+        expect(launch).toMatchObject({
+          launchpad: "hookit",
+          token: f.tokens[0]!.token,
+          startsInPool: true,
+        })
+        expect(batch.pools).toHaveLength(1)
+        expect(t.warnings.filter((w) => w.msg === UNKNOWN_WARNING)).toEqual([])
+      } finally {
+        await t.sql.end()
+      }
+    },
+  )
+
   it("a Classic launch from a Master factory, and a Master launch from the bonding factory, are ignored", async () => {
     const t = await setup()
     try {
