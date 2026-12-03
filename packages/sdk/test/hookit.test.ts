@@ -86,8 +86,8 @@ describe("Hookit constants", () => {
     expect(new Set(HOOKIT_LOG_TOPICS).size).toBe(HOOKIT_LOG_TOPICS.length)
   })
 
-  it("lists five Master factories and every address in lowercase", () => {
-    expect(HOOKIT_MASTER_FACTORIES.size).toBe(5)
+  it("lists seven Master factories and every address in lowercase", () => {
+    expect(HOOKIT_MASTER_FACTORIES.size).toBe(7)
     const addresses = [
       ...HOOKIT_MASTER_FACTORIES,
       HOOKIT_BONDING_FACTORY,
@@ -684,8 +684,15 @@ describe("state reads", () => {
 
   it("reads each Master launch's configuration from its factory and matches the recorded LaunchConfigured", async () => {
     const { reads } = loadHookitLaunchConfigs()
-    // Every Master factory is covered.
-    expect(new Set(reads.map((r) => r.factory))).toEqual(new Set(HOOKIT_MASTER_FACTORIES))
+    // Every Master factory with a recorded launch is covered; the two URC-5 factories had no launch when
+    // the fixture was recorded.
+    const urc5 = [
+      "0x4c19f35350bea820837f16a0fc6c595905582d9f",
+      "0xbc12e28d34e9d7da1a11f10ba98090fcfe7bd00f",
+    ]
+    expect(new Set(reads.map((r) => r.factory))).toEqual(
+      new Set([...HOOKIT_MASTER_FACTORIES].filter((a) => !urc5.includes(a))),
+    )
     for (const r of reads) {
       const fixture = HOOKIT_FIXTURES.map((n) => loadHookitFixture(n)).find(
         (f) => f.txHash === r.txHash,

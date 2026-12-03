@@ -2,6 +2,12 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [indexer-v0.9.1] - 2026-12-04
+
+### Changed
+
+- Indexer: Hookit coins from the anti-vamp launch factories (URC-5 and URC-5 404) are indexed.
+
 ## [indexer-v0.9.0] - 2026-11-29
 
 ### Added
