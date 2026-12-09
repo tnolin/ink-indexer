@@ -13,6 +13,7 @@ import {
   type NftxReader,
   readAuctionCheckpoint,
   readBalances,
+  readChimeraSupplies,
   readClassicLaunches,
   readCurveSold,
   readErc20Meta,
@@ -68,6 +69,11 @@ export type Chain = {
   readBalances(pairs: { token: Address; holder: Address }[], block: bigint): Promise<bigint[]>
   readLaunchStates(keys: LaunchKey[], block: bigint): Promise<LaunchState[]>
   readTotalSupplies(tokens: Address[], block: bigint): Promise<bigint[]>
+  /** Each Chimera token's constant supply at a block, in the order given; null when a read reverts. One multicall. */
+  readChimeraSupplies(
+    items: { token: Address; collection: Address }[],
+    block: bigint,
+  ): Promise<(bigint | null)[]>
   /**
    * The NFTX Listings contract's record, price and type of each item at a block, in the order
    * given; null for an item whose `listings` call reverts. Two multicalls.
@@ -234,6 +240,8 @@ export function viemChain(
       retry("readLaunchStates", () => readLaunchStates(client, keys, block)),
     readTotalSupplies: (tokens, block) =>
       retry("readTotalSupplies", () => readTotalSupplies(client, tokens, block)),
+    readChimeraSupplies: (items, block) =>
+      retry("readChimeraSupplies", () => readChimeraSupplies(client, items, block)),
     readNftxListings: (items, block) =>
       retry("readNftxListings", () => readNftxListings(client, items, block)),
     readNftxPoolCounts: (collections, block) =>

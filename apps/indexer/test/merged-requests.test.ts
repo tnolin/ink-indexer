@@ -264,6 +264,8 @@ class PoolChain implements Chain {
   /** The recorded answers, and a billion tokens for a token the recording never saw (Tsunami's). */
   readTotalSupplies = (...a: Parameters<Chain["readTotalSupplies"]>) =>
     this.replay.readTotalSupplies(...a).catch(() => a[0].map(() => 10n ** 27n))
+  /** No Chimera campaign is in the recording; a read for one would be a bug in the test. */
+  readChimeraSupplies = async (items: unknown[]) => items.map(() => null)
   readErc20Meta = (...a: Parameters<Chain["readErc20Meta"]>) => this.replay.readErc20Meta(...a)
   readInkfunLaunches = async (launches: unknown[]) =>
     launches.map(() => ({
