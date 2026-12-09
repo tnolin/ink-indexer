@@ -785,9 +785,10 @@ describe("NFT source", () => {
       asked.push(filter)
       return getLogs(from, to, filter)
     }
+    const pools = new PoolRegistry()
     const sources = [
-      inkypumpSource({ sql, chain, pools: new PoolRegistry(), logger: () => {} }),
-      nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} }),
+      inkypumpSource({ sql, chain, pools, logger: () => {} }),
+      nftSource({ pools, sql, chain, logger: () => {} }),
     ]
     const idx = new Indexer({ chain, store, logger: () => {}, sources })
     await idx.init()

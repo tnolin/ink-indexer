@@ -277,6 +277,28 @@ describe("a campaign the token side cannot place", () => {
     expect(rows.pools).toEqual([])
     expect(rows.launches).toEqual([])
   })
+
+  it("a pool read an endpoint has not served yet is retried, not taken as a campaign without a pool", async () => {
+    const t = withCampaign("chimera-wired-launch", LAUNCH_BLOCK + 5n)
+    const getLogs = t.chain.getLogs.bind(t.chain)
+    let unserved = 1
+    t.chain.getLogs = async (from, to, filter) => {
+      if (
+        filter.address === UNISWAP_V4_POOL_MANAGER &&
+        Array.isArray(filter.topics[0]) &&
+        unserved-- > 0
+      )
+        return { logs: [], toBlock: from - 1n }
+      return getLogs(from, to, filter)
+    }
+    await t.idx.init()
+    await t.idx.backfill(LAUNCH_BLOCK, LAUNCH_BLOCK)
+    expect(unserved).toBe(-1)
+    const rows = await rowsOf()
+    expect(rows.tokens).toHaveLength(1)
+    expect(rows.pools).toHaveLength(1)
+    expect(rows.events.filter((e) => e.type === "launchpad.launch")).toHaveLength(1)
+  })
 })
 
 describe("replays", () => {

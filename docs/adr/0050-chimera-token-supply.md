@@ -22,4 +22,4 @@ Until now the indexer read a Chimera campaign for its collection only. The token
 
 - Each campaign costs one `getLogs` and, per span, one multicall.
 - **Adding the existing tokens:** run `pnpm backfill --from 58346281 --sources nft-launches,v4-swaps` beside `start` with `chimera` out of `INDEXER_SOURCES`, then the final stop of ADR 0038. Replaying `nft-launches` marks the collections `verdict_dirty`, which only reruns their verdict. Replaying `v4-swaps` from that block re-reads every registered pool; duplicates are dropped, so it costs time, not correctness.
-- A skipped or paused `nft` span that holds a Chimera campaign is replayed with `v4-swaps` added to its sources.
+- A skipped or paused `nft` span that holds a Chimera campaign is replayed with `--sources nft-launches,v4-swaps`; the printed replay steps name only the `nft` groups, so `v4-swaps` is added by hand. The running process registers a replayed pool at its next reload, so the final stop (ADR 0038) or a restart follows the replay; until then the live loop does not index that token's swaps.
