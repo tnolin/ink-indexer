@@ -434,3 +434,41 @@ export type NftxAuctionFixture = {
 export function loadNftxAuctionFixture(): NftxAuctionFixture {
   return readFixtureJson("nftx/inktrons-auction")
 }
+
+/** Transactions recorded with `capture-fixture.ts --topics chimera`. */
+export const CHIMERA_FIXTURES = [
+  "chimera-wired-launch",
+  "chimera-gm-launch",
+  "chimera-wired-activation",
+  "chimera-wired-buy",
+] as const
+export type ChimeraFixtureName = (typeof CHIMERA_FIXTURES)[number]
+
+export type ChimeraFixture = {
+  name: ChimeraFixtureName
+  txHash: Hash
+  blockNumber: bigint
+  blockHash: Hash
+  timestamp: number
+  /** Every log of the transaction. */
+  logs: ChainLog[]
+  /** The transaction's `from`. */
+  sender: Address
+  /** The supply reads of each campaign the transaction creates, at its block. */
+  supplies: {
+    token: Address
+    collection: Address
+    totalSupply: bigint
+    unit: bigint
+    permanentSupply: bigint
+  }[]
+}
+
+export function loadChimeraFixture(name: ChimeraFixtureName): ChimeraFixture {
+  return readFixtureJson(name)
+}
+
+/** StateView reads of the WIRED pool at the block of the recorded buy. */
+export function loadChimeraPoolState(): HookitPoolState {
+  return readFixtureJson("chimera-wired-state")
+}
