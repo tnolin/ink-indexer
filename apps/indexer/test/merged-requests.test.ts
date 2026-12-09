@@ -359,7 +359,7 @@ function sourcesFor(chain: Chain, sql: Sql) {
     tsunamiSource({ sql, chain, pools, logger: quiet, ipfs: { gateway: "https://gw.example" } }),
     hookitSource({ sql, chain, pools, logger: quiet, ipfs: { gateway: "https://gw.example" } }),
     v4Source({ sql, chain, pools, logger: quiet }),
-    nftSource({ sql, chain, logger: quiet }),
+    nftSource({ pools: new PoolRegistry(), sql, chain, logger: quiet }),
   ]
 }
 

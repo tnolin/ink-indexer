@@ -24,6 +24,7 @@ import { Indexer } from "../src/loop"
 import { nftSource } from "../src/sources/nft/index"
 import { nftxSource } from "../src/sources/nftx/index"
 import type { Ranks } from "../src/sources/opensea/ranks"
+import { PoolRegistry } from "../src/sources/pools"
 import type { Store } from "../src/store"
 import { FakeChain } from "./fake-chain"
 
@@ -59,7 +60,9 @@ export function nftxHarness(
     launchpad: null,
     ranks: opts.ranks,
   })
-  const sources = opts.both ? [nftSource({ sql, chain, logger }), nftx] : [nftx]
+  const sources = opts.both
+    ? [nftSource({ pools: new PoolRegistry(), sql, chain, logger }), nftx]
+    : [nftx]
   const idx = new Indexer({ chain, store, logger, sources })
   const firstBlock = () =>
     chain.logs.reduce((m, l) => (l.blockNumber < m ? l.blockNumber : m), head)

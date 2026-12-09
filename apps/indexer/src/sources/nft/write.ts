@@ -1,5 +1,8 @@
 import type { Sql } from "@ink-indexer/db"
+import { CHIMERA_HOOK, chimeraLaunchId } from "@ink-indexer/sdk"
+import { writePools } from "../inkypump/store"
 import type { Tx } from "../source"
+import type { ChimeraTokenRow } from "./chimera"
 import type {
   CollectionTouch,
   LaunchRow,
@@ -86,6 +89,27 @@ const launchRecord = (l: LaunchRow) => ({
   vault: l.vault,
   creator: l.creator,
   block: s(l.block),
+})
+
+const chimeraTokenRecord = (t: ChimeraTokenRow) => ({
+  address: t.address,
+  launchpad: "chimera",
+  hook: CHIMERA_HOOK,
+  launch_id: chimeraLaunchId(t.address),
+  name: t.name,
+  ticker: t.ticker,
+  creator: t.creator,
+  created_block: s(t.createdBlock),
+  created_at: t.createdAt,
+  quote_asset: t.quoteAsset,
+  total_supply: s(t.totalSupply),
+  // The campaign's block, not the block the supply was read at: the supply never changes, and a
+  // rollback must not find a supply read above its fork to refresh.
+  total_supply_block: s(t.createdBlock),
+  target_raise: null,
+  sale_supply: null,
+  gain_bps: null,
+  phase: "pool",
 })
 
 /** Raw rows, collections, launches and the listing state of sold items. Events are the store's. */
@@ -216,6 +240,10 @@ export async function writeRows(tx: Tx, batch: NftBatch) {
     await tx`insert into indexer.nft_sales ${tx(part)} on conflict do nothing`
   for (const part of chunks(batch.launches.map(launchRecord)))
     await tx`insert into indexer.nft_launches ${tx(part)} on conflict do nothing`
+  // A Chimera token before its pool, which references it.
+  for (const part of chunks(batch.chimeraTokens.map(chimeraTokenRecord)))
+    await tx`insert into indexer.tokens ${tx(part)} on conflict (address) do nothing`
+  await writePools(tx, batch.chimeraPools)
 
   // Milestones: stages first seen, and where each contract's marks and sell-out stand. A new mark
   // or the sell-out marks the verdict dirty (gate 4 is looked at again at every mark).

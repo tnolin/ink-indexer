@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
 import type { Logger } from "../src/log"
 import { Indexer } from "../src/loop"
 import { nftSource } from "../src/sources/nft/index"
+import { PoolRegistry } from "../src/sources/pools"
 import { createStore, type Store } from "../src/store"
 import { parseNftEnv, resolveHistoryStart, startNftServices } from "../src/wiring"
 import { FakeChain } from "./fake-chain"
@@ -80,7 +81,7 @@ async function chainLoop() {
     chain,
     store,
     logger: () => {},
-    sources: [nftSource({ sql, chain, logger: () => {} })],
+    sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} })],
   })
   // The loop starts at the stored cursor.
   await store.writeBatch([], [], { cursor: { block: 100n, hash: chain.hashOf(100n) }, head: 100n })

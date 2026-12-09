@@ -15,6 +15,7 @@ import {
   SEADROP_V1,
   SEAPORT_1_5,
   SEAPORT_1_6,
+  UNISWAP_V4_POOL_MANAGER,
   ZERO_TOPIC,
 } from "@ink-indexer/sdk"
 import {
@@ -80,7 +81,15 @@ async function ingest(
     chain,
     store,
     logger: () => {},
-    sources: [nftSource({ sql, chain, logger: () => {}, combineNftx: () => nftx })],
+    sources: [
+      nftSource({
+        pools: new PoolRegistry(),
+        sql,
+        chain,
+        logger: () => {},
+        combineNftx: () => nftx,
+      }),
+    ],
   })
   await idx.init()
   await idx.backfill(firstBlock(logs), chain.head)
@@ -614,7 +623,7 @@ describe("NFT source", () => {
       chain,
       store,
       logger: () => {},
-      sources: [nftSource({ sql, chain, logger: () => {} })],
+      sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} })],
     })
     await idx.init()
     await store.writeBatch([], [], {
@@ -653,7 +662,7 @@ describe("NFT source", () => {
       chain,
       store,
       logger: () => {},
-      sources: [nftSource({ sql, chain, logger: () => {} })],
+      sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} })],
     })
     await idx.init()
     await store.writeBatch([], [], {
@@ -702,7 +711,7 @@ describe("NFT source", () => {
       chain,
       store,
       logger: () => {},
-      sources: [nftSource({ sql, chain, logger: () => {} })],
+      sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} })],
     })
     await idx.init()
     await store.writeBatch([], [], {
@@ -757,7 +766,7 @@ describe("NFT source", () => {
       chain,
       store,
       logger: () => {},
-      sources: [nftSource({ sql, chain, logger: () => {} })],
+      sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} })],
     })
     await idx.init()
     await idx.backfill(firstBlock(logs), chain.head)
@@ -778,14 +787,18 @@ describe("NFT source", () => {
     }
     const sources = [
       inkypumpSource({ sql, chain, pools: new PoolRegistry(), logger: () => {} }),
-      nftSource({ sql, chain, logger: () => {} }),
+      nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} }),
     ]
     const idx = new Indexer({ chain, store, logger: () => {}, sources })
     await idx.init()
     const from = firstBlock(logs)
 
     await idx.backfill(from, chain.head, ["nft-launches"])
-    expect(asked.map((f) => f.address)).toEqual([CHIMERA_FACTORY])
+    // The factory's campaigns, then one read of the PoolManager's logs at each campaign's block.
+    expect(asked.map((f) => f.address)).toEqual([
+      CHIMERA_FACTORY,
+      ...Array(5).fill(UNISWAP_V4_POOL_MANAGER),
+    ])
     expect(await count("nft_launches")).toBe(5)
     expect(await count("nft_sales")).toBe(0)
 
@@ -814,7 +827,8 @@ describe("NFT source", () => {
     // No list: every filter of every source, as the live loop reads them.
     asked.length = 0
     await idx.backfill(from, chain.head)
-    expect(asked).toHaveLength(5)
+    // Five filters, plus the PoolManager read of each of the five Chimera campaigns.
+    expect(asked).toHaveLength(10)
     expect(await store.getCursor()).toBeNull()
   })
 })
@@ -863,6 +877,7 @@ describe("collections from sales", () => {
       logger: () => {},
       sources: [
         nftSource({
+          pools: new PoolRegistry(),
           sql,
           chain,
           logger: (level, msg) => void (level === "warn" && warnings.push(msg)),
@@ -886,7 +901,7 @@ describe("collections from sales", () => {
       chain,
       store,
       logger: () => {},
-      sources: [nftSource({ sql, chain, logger: () => {} })],
+      sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} })],
     })
     await idx.init()
     await expect(idx.backfill(firstBlock(logs), chain.head)).rejects.toThrow()
@@ -902,7 +917,7 @@ describe("collections from sales", () => {
         chain,
         store,
         logger: () => {},
-        sources: [nftSource({ sql, chain, logger: () => {} })],
+        sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} })],
       })
       await idx.init()
       await store.writeBatch([], [], {
@@ -1095,7 +1110,7 @@ describe("Locker deposits", () => {
 
   it("the Locker's TokenDeposit topic is the one the filter reads", async () => {
     const chain = new FakeChain(MINT_BLOCK)
-    const filters = nftSource({ sql, chain, logger: () => {} }).filters()
+    const filters = nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} }).filters()
     expect(
       filters.some(
         (f) =>

@@ -19,6 +19,7 @@ import {
   type StoredDrop,
   stageLabel,
 } from "../src/sources/nft/milestones"
+import { PoolRegistry } from "../src/sources/pools"
 import { createStore, type Store } from "../src/store"
 import { FakeChain } from "./fake-chain"
 
@@ -253,7 +254,7 @@ async function start(chain: FakeChain, logs: ChainLog[]) {
     chain,
     store,
     logger: () => {},
-    sources: [nftSource({ sql, chain, logger: () => {} })],
+    sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} })],
   })
   await idx.init()
   const first = firstBlock(logs)
