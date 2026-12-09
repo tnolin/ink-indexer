@@ -2,6 +2,21 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [indexer-v0.10.0] - 2026-12-10
+
+### Added
+
+- Indexer: Chimera tokens. A Chimera campaign now also writes its token, registers its Uniswap v4 pool with the launch's tick range and emits `launchpad.launch` (`startsInPool` true); the pool's trades are `launchpad.swap` events. Market cap uses the token's constant supply, `totalSupply + permanentSupply × unit`. The `chimera` platform now includes `v4-swaps`. See ADR 0050.
+- DB: migration 0021 adds ChimeraHook404 to `indexer.hooks`.
+
+### Changed
+
+- Events: the supply comment on `launchpad.swap` covers Chimera tokens.
+
+### Upgrading
+
+Run `pnpm backfill --from 58346281 --sources nft-launches,v4-swaps` to add the existing Chimera tokens. It marks the five collections for a verdict rerun and re-reads every registered pool from that block, which costs time but not correctness.
+
 ## [indexer-v0.9.1] - 2026-12-04
 
 ### Changed
