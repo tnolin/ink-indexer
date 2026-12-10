@@ -590,6 +590,8 @@ describe("legacy collections", () => {
       seadropConfig: [],
       sales: [],
       launches: [],
+      chimeraTokens: [],
+      chimeraPools: [],
       collections: [
         {
           contract: PRTSCN,
@@ -855,6 +857,8 @@ function emptyBatch(): NftBatch {
     seadropConfig: [],
     sales: [],
     launches: [],
+    chimeraTokens: [],
+    chimeraPools: [],
     collections: [],
     stages: [],
     milestones: [],

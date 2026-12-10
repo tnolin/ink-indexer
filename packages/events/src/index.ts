@@ -110,7 +110,7 @@ export type SwapEvent = LaunchpadBase & {
    * describes a concentrated pool, whose two sides are not equal in value. Absent on earlier rows.
    */
   tokenLiquidity?: string
-  /** Total supply minus the dead address's balance, in token base units. */
+  /** Total supply minus the dead address's balance, in token base units. For a Chimera token, the constant supply: totalSupply + permanentSupply × unit, which activating or redeeming an NFT does not change. */
   supply: string
 }
 

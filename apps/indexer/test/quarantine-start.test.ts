@@ -13,6 +13,7 @@ import {
   startPauses,
 } from "../src/quarantine"
 import { nftSource } from "../src/sources/nft/index"
+import { PoolRegistry } from "../src/sources/pools"
 import type { BackfillSource, Source, SourceName } from "../src/sources/source"
 import { createStore, type Store } from "../src/store"
 import { readSources, startSourceServices } from "../src/wiring"
@@ -170,12 +171,12 @@ describe("sources with an open live pause at start", () => {
       store,
       logger: quiet,
       only: selection.groups,
-      sources: [nftSource({ sql, chain, logger: quiet })],
+      sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger: quiet })],
       paused: await startPauses(sql, quiet),
     })
     await idx.init()
     await idx.trigger()
-    expect(selection.groups).toEqual(["nft-mints", "nft-sales", "nft-launches"])
+    expect(selection.groups).toEqual(["nft-mints", "nft-sales", "nft-launches", "v4-swaps"])
     expect(asked).toEqual([])
     expect(await store.getCursor()).toMatchObject({ block: S + 9n })
 

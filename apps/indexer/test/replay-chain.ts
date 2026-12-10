@@ -24,6 +24,11 @@ export type RecordedCalls = {
   getBlock: { block: bigint; result: { hash: Hash; timestamp: bigint } | null }[]
   readLaunchStates: { keys: LaunchKey[]; block: bigint; result: LaunchState[] }[]
   readTotalSupplies: { tokens: Address[]; block: bigint; result: bigint[] }[]
+  readChimeraSupplies?: {
+    items: { token: Address; collection: Address }[]
+    block: bigint
+    result: (bigint | null)[]
+  }[]
   readErc20Meta: { token: Address; result: { decimals: number; symbol: string } }[]
   readInkfunLaunches?: {
     launches: { token: Address; curve: Address }[]
@@ -95,6 +100,8 @@ export class ReplayChain implements Chain {
       this.answers.set(`readLaunchStates:${stringify([c.keys, c.block])}`, c.result)
     for (const c of calls.readTotalSupplies)
       this.answers.set(`readTotalSupplies:${stringify([c.tokens, c.block])}`, c.result)
+    for (const c of calls.readChimeraSupplies ?? [])
+      this.answers.set(`readChimeraSupplies:${stringify([c.items, c.block])}`, c.result)
     for (const c of calls.readErc20Meta)
       this.answers.set(`readErc20Meta:${stringify([c.token])}`, c.result)
     for (const c of calls.readInkfunLaunches ?? [])
@@ -165,6 +172,10 @@ export class ReplayChain implements Chain {
 
   async readTotalSupplies(tokens: Address[], block: bigint) {
     return this.answer<bigint[]>("readTotalSupplies", [tokens, block])
+  }
+
+  async readChimeraSupplies(items: { token: Address; collection: Address }[], block: bigint) {
+    return this.answer<(bigint | null)[]>("readChimeraSupplies", [items, block])
   }
 
   async readInkfunLaunches(launches: { token: Address; curve: Address }[], block: bigint) {

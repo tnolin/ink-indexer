@@ -1,8 +1,14 @@
 import { type Address, decodeEventLog, type Hash, type Hex, parseAbi } from "viem"
-import { SWAP_TOPIC, TRANSFER_TOPIC } from "./constants"
+import { INITIALIZE_TOPIC, MODIFY_LIQUIDITY_TOPIC, SWAP_TOPIC, TRANSFER_TOPIC } from "./constants"
 
 const swapAbi = parseAbi([
   "event Swap(bytes32 indexed id, address indexed sender, int128 amount0, int128 amount1, uint160 sqrtPriceX96, uint128 liquidity, int24 tick, uint24 fee)",
+])
+const initializeAbi = parseAbi([
+  "event Initialize(bytes32 indexed id, address indexed currency0, address indexed currency1, uint24 fee, int24 tickSpacing, address hooks, uint160 sqrtPriceX96, int24 tick)",
+])
+const modifyLiquidityAbi = parseAbi([
+  "event ModifyLiquidity(bytes32 indexed id, address indexed sender, int24 tickLower, int24 tickUpper, int256 liquidityDelta, bytes32 salt)",
 ])
 const transferAbi = parseAbi([
   "event Transfer(address indexed from, address indexed to, uint256 value)",
@@ -72,4 +78,64 @@ export function decodeTransfer(log: {
     return null
   }
   return { from: lower(args.from), to: lower(args.to), value: args.value }
+}
+
+/** A PoolManager `Initialize` or `ModifyLiquidity`: what a pool's launch writes. */
+export type PoolLaunchLog =
+  | {
+      kind: "initialize"
+      poolId: Hash
+      currency0: Address
+      currency1: Address
+      fee: number
+      tickSpacing: number
+      hooks: Address
+      sqrtPriceX96: bigint
+      tick: number
+    }
+  | {
+      kind: "modifyLiquidity"
+      poolId: Hash
+      sender: Address
+      tickLower: number
+      tickUpper: number
+      liquidityDelta: bigint
+    }
+
+/** Decodes a PoolManager `Initialize` or `ModifyLiquidity` log. Null for any other topic0 and for data that does not decode. Does not check the emitter. */
+export function decodePoolLaunchLog(log: {
+  topics: readonly Hex[]
+  data: Hex
+}): PoolLaunchLog | null {
+  const topics = log.topics as [Hex, ...Hex[]]
+  try {
+    if (log.topics[0] === INITIALIZE_TOPIC) {
+      const { args } = decodeEventLog({ abi: initializeAbi, topics, data: log.data })
+      return {
+        kind: "initialize",
+        poolId: args.id.toLowerCase() as Hash,
+        currency0: lower(args.currency0),
+        currency1: lower(args.currency1),
+        fee: args.fee,
+        tickSpacing: args.tickSpacing,
+        hooks: lower(args.hooks),
+        sqrtPriceX96: args.sqrtPriceX96,
+        tick: args.tick,
+      }
+    }
+    if (log.topics[0] === MODIFY_LIQUIDITY_TOPIC) {
+      const { args } = decodeEventLog({ abi: modifyLiquidityAbi, topics, data: log.data })
+      return {
+        kind: "modifyLiquidity",
+        poolId: args.id.toLowerCase() as Hash,
+        sender: lower(args.sender),
+        tickLower: args.tickLower,
+        tickUpper: args.tickUpper,
+        liquidityDelta: args.liquidityDelta,
+      }
+    }
+  } catch {
+    // Truncated data: one malformed log must not fail a span.
+  }
+  return null
 }

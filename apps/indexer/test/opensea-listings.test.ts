@@ -398,6 +398,8 @@ describe("the filter", () => {
         },
       ],
       launches: [],
+      chimeraTokens: [],
+      chimeraPools: [],
       collections: [],
       stages: [],
       milestones: [],

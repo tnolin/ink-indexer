@@ -122,6 +122,10 @@ export class FakeChain implements Chain {
   auctionCheckpointReads: { auction: Address; block: bigint }[] = []
   /** Every readTotalSupplies call. */
   supplyReads: { tokens: Address[]; block: bigint }[] = []
+  /** Per Chimera token, its constant supply; null makes the read revert. A token with no entry reads as null. */
+  chimeraSupplies = new Map<Address, bigint | null>()
+  /** Every readChimeraSupplies call. */
+  chimeraSupplyCalls: { tokens: Address[]; block: bigint }[] = []
   /** Every getBlock call. */
   getBlockCalls: bigint[] = []
   /** What getBlock answers as a block's time; a block with no entry reads as its own number. */
@@ -332,6 +336,11 @@ export class FakeChain implements Chain {
       const v = this.supplies.get(t) ?? 10n ** 27n
       return typeof v === "function" ? v(block ?? this.head) : v
     })
+  }
+
+  async readChimeraSupplies(items: { token: Address; collection: Address }[], block: bigint) {
+    this.chimeraSupplyCalls.push({ tokens: items.map((i) => i.token), block })
+    return items.map((i) => this.chimeraSupplies.get(i.token) ?? null)
   }
 
   async readErc20Meta(token: Address) {

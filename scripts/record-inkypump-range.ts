@@ -99,6 +99,11 @@ const recording: Chain = {
     calls.push({ method: "readTotalSupplies", args: [tokens, block], result })
     return result
   },
+  async readChimeraSupplies(items, block) {
+    const result = await live.readChimeraSupplies(items, block)
+    calls.push({ method: "readChimeraSupplies", args: [items, block], result })
+    return result
+  },
   async readErc20Meta(token) {
     const result = await live.readErc20Meta(token)
     calls.push({ method: "readErc20Meta", args: [token], result })

@@ -24,7 +24,7 @@ ink-indexer watches the Ink blockchain for new memecoin launches, trades and bon
 
 | Package | License | What it does |
 | --- | --- | --- |
-| [`packages/sdk`](packages/sdk) | MIT | Event decoders, curve math and event builders for InkyPump V2, ink.fun, Tsunami and Hookit, Uniswap v4 swap decoding and pool math, decoders for NFT mints, SeaDrop, Seaport and Chimera, and NFTX and continuous clearing auction decoders, pool price math and state readers |
+| [`packages/sdk`](packages/sdk) | MIT | Event decoders, curve math and event builders for InkyPump V2, ink.fun, Tsunami and Hookit, Uniswap v4 swap decoding and pool math, Chimera's launch pool and constant supply reader, decoders for NFT mints, SeaDrop, Seaport and Chimera, and NFTX and continuous clearing auction decoders, pool price math and state readers |
 | [`packages/events`](packages/events) | MIT | Typed, versioned event schema |
 | [`packages/db`](packages/db) | AGPL-3.0 | Postgres schema and migrations |
 | [`apps/indexer`](apps/indexer) | AGPL-3.0 | Follows Ink, reads OpenSea, and writes normalized events to Postgres |
@@ -44,7 +44,7 @@ Each row is one platform the indexer reads: the contracts it follows, the events
 | SeaDrop | SeaDrop v1 `0x00005ea00ac477b1030ce78506496e8c2de24bf5` | `nft.mint` | `opensea` | `nft-mints` |
 | Seaport | Seaport 1.6 `0x0000000000000068f116a894984e2db1123eb395`, 1.5 `0x00000000000000adc04c56bf30ac9d3c0aaf14dc` | `nft.sale` | `opensea` | `nft-sales` |
 | OpenSea API | none (OpenSea REST and Stream) | `nft.collection`, `nft.drop`, `nft.listing`, `nft.stats`, `nft.mint` | `opensea` | none (read live) |
-| Chimera | Factory `0xa66c05f14e79f40952531c20de0b60282e3800be` | `nft.launch` | `chimera` | `nft-launches` |
+| Chimera | Factory `0xa66c05f14e79f40952531c20de0b60282e3800be`; each token's pool in the Uniswap v4 PoolManager `0x360e68faccca8ca495c1b759fd9eee466db9fb32` with hook `0x2eebd90bf253a27961624762f73eee1409c52dcc` | `nft.launch`, `launchpad.launch`, `launchpad.swap` | `chimera` | `nft-launches`, `v4-swaps` |
 | NFTX | Lockers `0xb4c5b5235b98114e9dc227b54e088c11680b2385` and `0x0006741672715b36f5107e7e2c40d1a76e8d3e9c`, hooks `0xaa49adadd33c5e953b645567afb10cbbba63afc4` and `0xc1595f4277c94fa15c397ecad787fc0072862fc4`, Listings `0x11f09e7eed242fad875d3565b3d9ca8aade445ae` and `0x88ac5ee9bb063315664ce1d2138a40a56bebaf86`, launchpad `0x0649a64b133b089d3b67bbd87c0d2a80e968ba2b`, Zaps `0x000000144106c1bfc69fbbd04d56220e1a0a9a3c` and `0xdf288b66a77f25197544877eaf4626d7e64cb5a8`, RoyaltyGate `0xb1c4e21393b3f9a3f75f3a7c7abc18cd07fbba4f` (collections, pool prices, instant trades, listings) | `nft.collection`, `nft.launch`, `nft.sale`, `nft.listing`, `nft.stats` | `nftx` | `nftx` |
 | Floor-token auctions | Uniswap continuous clearing auction factory `0x000000001f26a0044baa66024e7b6599c61963f8` and each auction it creates | `nft.auction` | `nftx` | `nftx` |
 
@@ -91,7 +91,7 @@ Environment variables, all optional. An invalid value is logged and its default 
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `INDEXER_SOURCES` | `inkypump,opensea,chimera,inkfun,tsunami,hookit,nftx` | The platforms to run, comma-separated. `inkypump` is the InkyPump curve and its Uniswap v4 pools (`inkypump` and `v4-swaps`), `opensea` is the NFT mint, sale and OpenSea API parts, `chimera` the Chimera launches, `inkfun` ink.fun's curve and its Uniswap v4 pools (`inkfun` and `v4-swaps`), `tsunami` Tsunami's curves and their Calamari pools (`tsunami` and `v4-swaps`), `hookit` Hookit's launches, Classic curves and Uniswap v4 pools (`hookit` and `v4-swaps`), `nftx` NFTX collections, pools, sales, listings and floor-token auctions (`nftx`; it also combines the pool price into the OpenSea floor). A name that is unknown or repeated stops the start. `backfill` without `--sources` covers the enabled platforms |
+| `INDEXER_SOURCES` | `inkypump,opensea,chimera,inkfun,tsunami,hookit,nftx` | The platforms to run, comma-separated. `inkypump` is the InkyPump curve and its Uniswap v4 pools (`inkypump` and `v4-swaps`), `opensea` is the NFT mint, sale and OpenSea API parts, `chimera` the Chimera launches and their tokens' pools (`nft-launches` and `v4-swaps`), `inkfun` ink.fun's curve and its Uniswap v4 pools (`inkfun` and `v4-swaps`), `tsunami` Tsunami's curves and their Calamari pools (`tsunami` and `v4-swaps`), `hookit` Hookit's launches, Classic curves and Uniswap v4 pools (`hookit` and `v4-swaps`), `nftx` NFTX collections, pools, sales, listings and floor-token auctions (`nftx`; it also combines the pool price into the OpenSea floor). A name that is unknown or repeated stops the start. `backfill` without `--sources` covers the enabled platforms |
 | `IPFS_GATEWAY` | `https://cracker.mypinata.cloud` | HTTPS origin of an IPFS gateway for ink.fun token metadata and images. Empty uses the default |
 | `TSUNAMI_IPFS_GATEWAY` | `https://burning-aqua-planarian.myfilebase.com` | HTTPS origin of an IPFS gateway for Tsunami token metadata. Empty uses the default |
 | `HOOKIT_IPFS_GATEWAY` | `https://ipfs.filebase.io` | HTTPS origin of an IPFS gateway for Hookit token metadata. Empty uses the default |

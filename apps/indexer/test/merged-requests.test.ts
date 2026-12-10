@@ -264,6 +264,9 @@ class PoolChain implements Chain {
   /** The recorded answers, and a billion tokens for a token the recording never saw (Tsunami's). */
   readTotalSupplies = (...a: Parameters<Chain["readTotalSupplies"]>) =>
     this.replay.readTotalSupplies(...a).catch(() => a[0].map(() => 10n ** 27n))
+  /** A billion tokens for each Chimera campaign in the recording, as for Tsunami's tokens above. */
+  readChimeraSupplies = async (items: unknown[]): Promise<(bigint | null)[]> =>
+    items.map(() => 10n ** 27n)
   readErc20Meta = (...a: Parameters<Chain["readErc20Meta"]>) => this.replay.readErc20Meta(...a)
   readInkfunLaunches = async (launches: unknown[]) =>
     launches.map(() => ({
@@ -357,7 +360,7 @@ function sourcesFor(chain: Chain, sql: Sql) {
     tsunamiSource({ sql, chain, pools, logger: quiet, ipfs: { gateway: "https://gw.example" } }),
     hookitSource({ sql, chain, pools, logger: quiet, ipfs: { gateway: "https://gw.example" } }),
     v4Source({ sql, chain, pools, logger: quiet }),
-    nftSource({ sql, chain, logger: quiet }),
+    nftSource({ pools, sql, chain, logger: quiet }),
   ]
 }
 

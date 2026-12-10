@@ -206,7 +206,7 @@ async function nftScenario({ sql, logger }: HostileEnv): Promise<HostileScenario
   })
   return {
     chain,
-    sources: [nftSource({ sql, chain, logger })],
+    sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger })],
     from: B - 1n,
     check: async (db) => {
       expect(await db`select count(*)::int as n from indexer.nft_mints`).toEqual([{ n: 0 }])

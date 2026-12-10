@@ -10,6 +10,7 @@ import { nftSource } from "../src/sources/nft/index"
 import { rollbackRows } from "../src/sources/nft/write"
 import { createScheduler } from "../src/sources/opensea/scheduler"
 import { createStageStartsJob } from "../src/sources/opensea/stage-starts"
+import { PoolRegistry } from "../src/sources/pools"
 import { createStore, type Store } from "../src/store"
 import { FakeChain } from "./fake-chain"
 
@@ -298,7 +299,7 @@ describe("scheduled stage starts and the first mint of a stage", () => {
       chain,
       store,
       logger: () => {},
-      sources: [nftSource({ sql, chain, logger: () => {} })],
+      sources: [nftSource({ pools: new PoolRegistry(), sql, chain, logger: () => {} })],
     })
     await idx.init()
     await store.writeBatch([], [], {

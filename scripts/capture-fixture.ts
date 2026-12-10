@@ -21,7 +21,9 @@
 // log the auction emitted (read in pages of 1,000 blocks), the creating transaction's sender and target, the floor token's
 // totalSupply at creation, the checkpoint multicall at each in-range price update and at the end block, the plain reads
 // at the end block, and the block times of the auction's phases.
-// Usage: pnpm tsx scripts/capture-fixture.ts <name> <txHash> [httpRpcUrl] [--topics v4|inkfun|tsunami|hookit|nftx|nftx-auction]
+// --topics chimera <name> <txHash> [httpRpcUrl] records every log of the transaction, its sender and, for each
+// CampaignCreated in it, totalSupply() and unit() on the token and permanentSupply() on the collection at the block.
+// Usage: pnpm tsx scripts/capture-fixture.ts <name> <txHash> [httpRpcUrl] [--topics v4|inkfun|tsunami|hookit|chimera|nftx|nftx-auction]
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import {
@@ -30,6 +32,7 @@ import {
   CCA_TOPICS,
   type ChainLog,
   decodeCcaLog,
+  decodeChimeraCampaign,
   decodeHookitLog,
   decodeInkfunLog,
   decodeLog,
@@ -96,6 +99,7 @@ if (
   mode !== "hookit-history" &&
   mode !== "hookit-state" &&
   mode !== "hookit-config" &&
+  mode !== "chimera" &&
   mode !== "nftx" &&
   mode !== "nftx-auction"
 )
@@ -516,6 +520,44 @@ if (mode === "nftx-auction") {
   process.exit(0)
 }
 
+if (mode === "chimera") {
+  const receipt = await client.getTransactionReceipt({ hash: txHash as Hash })
+  const block = await client.getBlock({ blockNumber: receipt.blockNumber })
+  const logs = receipt.logs.map(toChainLog)
+  const campaigns = logs.flatMap((l) => decodeChimeraCampaign(l) ?? [])
+  const supplyAbi = parseAbi([
+    "function totalSupply() view returns (uint256)",
+    "function unit() view returns (uint256)",
+    "function permanentSupply() view returns (uint256)",
+  ])
+  const supplies = []
+  for (const c of campaigns) {
+    const [totalSupply, unit, permanentSupply] = await client.multicall({
+      allowFailure: false,
+      blockNumber: block.number,
+      contracts: [
+        { address: c.token, abi: supplyAbi, functionName: "totalSupply" },
+        { address: c.token, abi: supplyAbi, functionName: "unit" },
+        { address: c.collection, abi: supplyAbi, functionName: "permanentSupply" },
+      ],
+    })
+    supplies.push({ token: c.token, collection: c.collection, totalSupply, unit, permanentSupply })
+  }
+  save(
+    {
+      name,
+      txHash: receipt.transactionHash,
+      blockNumber: block.number,
+      blockHash: block.hash,
+      timestamp: Number(block.timestamp),
+      logs,
+      sender: receipt.from.toLowerCase(),
+      supplies,
+    },
+    `${logs.length} logs, ${supplies.length} campaigns`,
+  )
+  process.exit(0)
+}
 const kept: Hex[] =
   mode === "inkfun"
     ? [...INKFUN_LOG_TOPICS]

@@ -252,6 +252,7 @@ describe("store", () => {
     ).toEqual([
       "tsunami:0x110aac8ee9cd4853fb2c12f4f73937996ecfa8cc",
       "hookit:0x1eee7628d070280da1b676c04d358d68b36f3fff",
+      "chimera:0x2eebd90bf253a27961624762f73eee1409c52dcc",
       "hookit:0x33200d9521ed99afbda8575f05348a583c7aaac8",
       "hookit:0x4b533c432516fc1be4b0baefe6bff0942ad87fff",
       "native:0x4cc8f6d5b7ce150ccc0a9b7664532b1283b96ac4",

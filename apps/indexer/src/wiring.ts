@@ -43,7 +43,7 @@ type Env = Record<string, string | undefined>
 const PLATFORMS = {
   inkypump: { groups: ["inkypump", "v4-swaps"], openSea: false },
   opensea: { groups: ["nft-mints", "nft-sales"], openSea: true },
-  chimera: { groups: ["nft-launches"], openSea: false },
+  chimera: { groups: ["nft-launches", "v4-swaps"], openSea: false },
   inkfun: { groups: ["inkfun", "v4-swaps"], openSea: false },
   tsunami: { groups: ["tsunami", "v4-swaps"], openSea: false },
   hookit: { groups: ["hookit", "v4-swaps"], openSea: false },

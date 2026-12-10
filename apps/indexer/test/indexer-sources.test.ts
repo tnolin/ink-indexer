@@ -81,7 +81,7 @@ describe("readSources", () => {
       openSea: true,
     })
     expect(sources({ INDEXER_SOURCES: "chimera" })).toMatchObject({
-      groups: ["nft-launches"],
+      groups: ["nft-launches", "v4-swaps"],
       openSea: false,
     })
     expect(sources({ INDEXER_SOURCES: "inkfun" })).toMatchObject({
@@ -180,8 +180,8 @@ describe("the live tick with INDEXER_SOURCES", () => {
           logger: quiet,
           ipfs: { gateway: "https://gw.example" },
         }),
+        nftSource({ pools, sql, chain, logger: quiet }),
         v4Source({ sql, chain, pools, logger: quiet }),
-        nftSource({ sql, chain, logger: quiet }),
         nftxSource({ sql, chain, logger: quiet }),
       ],
     })
@@ -350,8 +350,8 @@ describe("SOURCE_GROUPS", () => {
       inkfunSource({ sql, chain, pools, logger: quiet, ipfs }),
       tsunamiSource({ sql, chain, pools, logger: quiet, ipfs }),
       hookitSource({ sql, chain, pools, logger: quiet, ipfs }),
+      nftSource({ pools, sql, chain, logger: quiet }),
       v4Source({ sql, chain, pools, logger: quiet }),
-      nftSource({ sql, chain, logger: quiet }),
       nftxSource({ sql, chain, logger: quiet }),
     ]
   }

@@ -592,6 +592,8 @@ describe("listed count", () => {
       seadropConfig: [],
       sales: [],
       launches: [],
+      chimeraTokens: [],
+      chimeraPools: [],
       collections: [],
       stages: [],
       milestones: [

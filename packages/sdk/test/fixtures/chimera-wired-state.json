@@ -1,0 +1,12 @@
+{
+  "name": "chimera-wired-state",
+  "blockNumber": "63334561n",
+  "pools": [
+    {
+      "poolId": "0x63a8a790907aa6e9e956c843a671f4221fe9c39ad383bd5690909ddfe0094bce",
+      "sqrtPriceX96": "84384708759465388413865899796n",
+      "tick": 1261,
+      "liquidity": "44652494261833910468n"
+    }
+  ]
+}

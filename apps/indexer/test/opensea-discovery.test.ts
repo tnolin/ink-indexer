@@ -109,6 +109,8 @@ function emptyBatch(over: Partial<NftBatch>): NftBatch {
     seadropConfig: [],
     sales: [],
     launches: [],
+    chimeraTokens: [],
+    chimeraPools: [],
     collections: [],
     stages: [],
     milestones: [],

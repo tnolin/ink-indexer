@@ -88,7 +88,7 @@ const KEY = { hook: "0x0000000000000000000000000000000000000001", launchId: "1" 
 const TOKEN = "0x0000000000000000000000000000000000000002" as const
 
 function fullChain(
-  multicall: () => Promise<unknown>,
+  multicall: (args: { blockNumber?: bigint }) => Promise<unknown>,
   getBlock: () => Promise<unknown>,
   opts: { isStopping?: () => boolean } = {},
 ) {
@@ -134,6 +134,28 @@ describe("viemChain timeouts, stopping and every read", () => {
       expect(await chain.readTotalSupplies([TOKEN], 1n)).toEqual([1n])
       expect(calls).toBe(2)
     }
+  })
+
+  it("readChimeraSupplies reads at the given block and retries a transport error", async () => {
+    const blocks: (bigint | undefined)[] = []
+    let calls = 0
+    const { chain, sleeps } = fullChain(
+      async (args: { blockNumber?: bigint }) => {
+        blocks.push(args.blockNumber)
+        if (++calls === 1) throw socketError()
+        return [
+          { status: "success", result: 164n },
+          { status: "success", result: 1n },
+          { status: "success", result: 835n },
+        ]
+      },
+      async () => ({}),
+    )
+    expect(await chain.readChimeraSupplies([{ token: TOKEN, collection: TOKEN }], 77n)).toEqual([
+      999n,
+    ])
+    expect(blocks).toEqual([77n, 77n])
+    expect(sleeps).toEqual([1_000])
   })
 
   it("rethrows the last error without retrying once shutdown has begun", async () => {

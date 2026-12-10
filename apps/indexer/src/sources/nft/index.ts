@@ -29,6 +29,7 @@ import type { LogFilter } from "../../rpc"
 import { seenItems } from "../opensea/listings"
 import { cachedRanks, itemKey } from "../opensea/ranks"
 import { latestFloors } from "../opensea/stats"
+import type { PoolEntry, PoolRegistry } from "../pools"
 import {
   type BackfillSource,
   type EventRow,
@@ -37,6 +38,7 @@ import {
   type Source,
   type SourceBatch,
 } from "../source"
+import { type ChimeraTokenRow, chimeraTokenSide, type TokenNames } from "./chimera"
 import {
   loadMilestoneContexts,
   loadRealMintContexts,
@@ -128,6 +130,9 @@ export type NftBatch = SourceBatch & {
   seadropConfig: SeaDropConfigRow[]
   sales: SaleRow[]
   launches: LaunchRow[]
+  /** The token rows and pools of the span's Chimera campaigns the token side could place. */
+  chimeraTokens: ChimeraTokenRow[]
+  chimeraPools: PoolEntry[]
   collections: CollectionTouch[]
   /** Stages whose first mint is in this batch. */
   stages: StageRow[]
@@ -139,8 +144,19 @@ export type NftBatch = SourceBatch & {
 
 export type NftDeps = {
   sql: Sql
-  chain: Pick<Chain, "getBlock" | "readMintStats" | "readTotalSupplyAt" | "readErc20Names">
+  chain: Pick<
+    Chain,
+    | "getBlock"
+    | "readMintStats"
+    | "readTotalSupplyAt"
+    | "readErc20Names"
+    | "getLogs"
+    | "getBlockNumber"
+    | "readChimeraSupplies"
+  >
   logger: Logger
+  /** The registry the `v4` source reads: a Chimera campaign's pool is registered here. */
+  pools: PoolRegistry
   /** Whether this process runs the NFTX source, asked per batch: only then does a sale's floor take the pool's price into account. */
   combineNftx?: () => boolean
 }
@@ -210,7 +226,7 @@ export function nftSource(deps: NftDeps): Source<NftBatch, null> {
     name: "nft",
     groups: SOURCE_GROUPS.nft,
     filters: (only) => FILTERS.map((f, i) => pick(only, FILTER_GROUPS[i]!, f)),
-    process: (logs, ctx) => processLogs(logs, deps, ctx.toBlock),
+    process: (logs, ctx) => processLogs(logs, deps, ctx.toBlock, ctx),
     write: writeRows,
     prepareRollback: async () => null,
     rollback: (tx, fork) => rollbackRows(tx, fork),
@@ -239,6 +255,7 @@ export async function processLogs(
   logs: ChainLog[][],
   deps: NftDeps,
   toBlock: bigint,
+  ctx: { live: boolean; readStateAt?: bigint | null } = { live: false },
 ): Promise<NftBatch> {
   const { logger } = deps
   const empty: ChainLog[] = []
@@ -419,6 +436,15 @@ export async function processLogs(
       blockHash: hashes.get(l.block)!,
       sub: "",
     })
+  const chimera = await chimeraTokenSide(launches, deps, {
+    toBlock,
+    live: ctx.live,
+    readStateAt: ctx.readStateAt,
+    names,
+    times,
+    hashes,
+  })
+  events.push(...chimera.events)
   // A sale carries the collection's latest known floor (a read of our own stats, no network).
   // shortcut: this is the floor when the sale is processed, not when it happened, so a replay of old
   // sales stamps today's floor on them. Read the newest row at or before the sale's time to fix it.
@@ -495,14 +521,14 @@ export async function processLogs(
     seadropConfig,
     sales,
     launches,
+    chimeraTokens: chimera.tokens,
+    chimeraPools: chimera.pools,
     collections: [...collections.values()],
     stages: milestones.stages,
     milestones: [...milestones.updates, ...realMilestones.updates],
     touched: [...collections.keys()],
   }
 }
-
-type TokenNames = { symbol: string | null; name: string | null }
 
 /** `symbol()` and `name()` of the launches' tokens, one read for all; null for a call that reverts. */
 async function readTokenNames(

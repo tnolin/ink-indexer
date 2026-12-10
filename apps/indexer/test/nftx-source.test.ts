@@ -28,6 +28,7 @@ import { nftxSource } from "../src/sources/nftx/index"
 import { fetchNftxSlug } from "../src/sources/nftx/slug"
 import { moved } from "../src/sources/nftx/stats"
 import { createSnapshots } from "../src/sources/opensea/snapshot"
+import { PoolRegistry } from "../src/sources/pools"
 import { createStore, type Store } from "../src/store"
 import { FakeChain } from "./fake-chain"
 
@@ -73,7 +74,9 @@ function setup(fixtures: NftxFixtureName[], opts: Setup = {}) {
     now: opts.now,
     launchpad: opts.launchpad ?? null,
   })
-  const sources = opts.both ? [nftSource({ sql, chain, logger }), nftx] : [nftx]
+  const sources = opts.both
+    ? [nftSource({ pools: new PoolRegistry(), sql, chain, logger }), nftx]
+    : [nftx]
   const idx = new Indexer({ chain, store, logger, sources })
   /** The lowest block holding a log, including ones a test adds. */
   const firstBlock = () =>
