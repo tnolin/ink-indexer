@@ -147,7 +147,7 @@ const INT_MAX = 2_147_483_647
 const toDb = (v: bigint | null) => (v === null ? null : v.toString())
 
 /** A stats event was written for the collection since this caller read its count. */
-class StatsRaced extends Error {
+class StatsConflict extends Error {
   constructor(contract: string) {
     super(`nft.stats of ${contract} changed while it was being written`)
   }
@@ -421,10 +421,18 @@ export function createStats(deps: StatsDeps) {
             else listed_due_at end
         where contract = ${contract} and (${event === null} or stats_n = ${row.stats_n})
         returning 1`
-      if (event && moved.length === 0) throw new StatsRaced(contract)
+      if (event && moved.length === 0) throw new StatsConflict(contract)
     }
-    if (event) await store.writeOffchain([{ event }], step)
-    else await sql.begin(step)
+    try {
+      if (event) await store.writeOffchain([{ event }], step)
+      else await sql.begin(step)
+    } catch (err) {
+      // Another poll wrote this collection's stats after this one read `stats_n`. The transaction
+      // rolled back whole, so nothing of this poll was stored.
+      if (!(err instanceof StatsConflict)) throw err
+      log("info", "stats write skipped: stats_n changed concurrently", { contract })
+      return { wrote: false, outcome: undefined }
+    }
     return { wrote: true, outcome: listingFailed ? commonOutcome(listingFailed) : undefined }
   }
 

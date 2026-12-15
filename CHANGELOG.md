@@ -2,6 +2,12 @@
 
 Notable changes are listed here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow [Semantic Versioning](https://semver.org/).
 
+## [indexer-v0.10.1] - 2026-12-15
+
+### Fixed
+
+- Indexer: Concurrent stats refreshes of one collection no longer report an error; the later write is skipped.
+
 ## [indexer-v0.10.0] - 2026-12-10
 
 ### Added

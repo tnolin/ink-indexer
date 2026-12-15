@@ -82,6 +82,28 @@ function setup(
   const stats = createStats({ sql, store, rest, log, now, combineNftx: opts.combineNftx })
   return { fetch, rest, stats }
 }
+/**
+ * Stats whose first write finds `stats_n` changed: just before the write, another writer stores the
+ * collection's `nft.stats` event and bumps `stats_n`, as a concurrent poll would.
+ */
+function setupConflict(routes: Parameters<typeof fakeFetch>[0], logs: [string, string, unknown][]) {
+  const concurrent: Store = {
+    ...store,
+    async writeOffchain(rows, extra) {
+      const [first] = rows
+      if (first)
+        await store.writeOffchain(rows, async (tx) => {
+          await tx`update indexer.nft_collections set stats_n = stats_n + 1
+            where contract = ${first.event.contract}`
+        })
+      await store.writeOffchain(rows, extra)
+    },
+  }
+  const logger: Logger = (level, msg, fields) => void logs.push([level, msg, fields])
+  const rest = createOpenSeaRest({ key: KEY, budget, fetch: fakeFetch(routes), log, report, now })
+  return createStats({ sql, store: concurrent, rest, log: logger, now })
+}
+
 const callsTo = (fetch: { calls: FakeRequest[] }, path: string) =>
   fetch.calls.filter((c) => c.path === path).length
 
@@ -282,6 +304,46 @@ describe("stats job", () => {
     expect(row.stats_n).toBe(1)
     expect(await s.stats.job.due(sql, new Date(T0 + 12 * HOUR - 1))).toEqual([])
     expect(await s.stats.job.due(sql, new Date(T0 + 12 * HOUR))).toEqual([A])
+  })
+
+  it("skips the write without an error when stats_n changed concurrently", async () => {
+    const logs: [string, string, unknown][] = []
+    const stats = setupConflict({ [statsPath(A)]: osStats({ floor: 1, owners: 2 }) }, logs)
+    await addCollection(A, { stats_tier: "cold", next_stats_at: new Date(T0), total_supply: 10 })
+    const scheduler = createScheduler([stats.job], { sql, log, report, now })
+    await scheduler.tick()
+
+    expect(reports).toEqual([])
+    expect(await statsEvents()).toHaveLength(1)
+    expect((await rowOf(A)).stats_n).toBe(1)
+    // The concurrent writer stores no stats row, so any row here would come from the skipped write.
+    expect(await statRows(A)).toHaveLength(0)
+    expect(logs.filter(([level]) => level !== "info")).toEqual([])
+    expect(
+      logs.filter(([, msg]) => msg === "stats write skipped: stats_n changed concurrently"),
+    ).toEqual([["info", "stats write skipped: stats_n changed concurrently", { contract: A }]])
+  })
+
+  it("still reports errors other than a stats conflict", async () => {
+    const broken: Store = {
+      ...store,
+      async writeOffchain() {
+        throw new Error("disk full")
+      },
+    }
+    const rest = createOpenSeaRest({
+      key: KEY,
+      budget,
+      fetch: fakeFetch({ [statsPath(A)]: osStats({ floor: 1 }) }),
+      log,
+      report,
+      now,
+    })
+    const stats = createStats({ sql, store: broken, rest, log, now })
+    await addCollection(A, { stats_tier: "cold", next_stats_at: new Date(T0), total_supply: 10 })
+    await createScheduler([stats.job], { sql, log, report, now }).tick()
+    expect(reports).toHaveLength(1)
+    expect(String(reports[0])).toContain("disk full")
   })
 
   it("takes the first poll's numbers from the recorded OpenSea stats", async () => {
@@ -718,6 +780,16 @@ describe("requestStats", () => {
     expect(await s.stats.requestStats(addr(0xdead), 100)).toBe(false)
     expect((await rowOf(A)).stats_requested_at).toBeNull()
     expect(s.fetch.calls).toHaveLength(0)
+  })
+
+  it("returns false without a warning when stats_n changed concurrently", async () => {
+    const logs: [string, string, unknown][] = []
+    const stats = setupConflict({ [statsPath(A)]: osStats({ floor: 2 }) }, logs)
+    await addCollection(A, { total_supply: 10 })
+    expect(await stats.requestStats(A, 1000)).toBe(false)
+    expect(await statsEvents()).toHaveLength(1)
+    expect(await statRows(A)).toHaveLength(0)
+    expect(logs.filter(([level]) => level === "warn")).toEqual([])
   })
 
   it("is false when OpenSea fails", async () => {
