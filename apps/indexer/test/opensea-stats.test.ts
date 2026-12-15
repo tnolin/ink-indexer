@@ -83,11 +83,11 @@ function setup(
   return { fetch, rest, stats }
 }
 /**
- * Stats whose first write loses a race: just before the write, another writer stores the
+ * Stats whose first write finds `stats_n` changed: just before the write, another writer stores the
  * collection's `nft.stats` event and bumps `stats_n`, as a concurrent poll would.
  */
-function setupRaced(routes: Parameters<typeof fakeFetch>[0], logs: [string, string, unknown][]) {
-  const racing: Store = {
+function setupConflict(routes: Parameters<typeof fakeFetch>[0], logs: [string, string, unknown][]) {
+  const concurrent: Store = {
     ...store,
     async writeOffchain(rows, extra) {
       const [first] = rows
@@ -101,7 +101,7 @@ function setupRaced(routes: Parameters<typeof fakeFetch>[0], logs: [string, stri
   }
   const logger: Logger = (level, msg, fields) => void logs.push([level, msg, fields])
   const rest = createOpenSeaRest({ key: KEY, budget, fetch: fakeFetch(routes), log, report, now })
-  return createStats({ sql, store: racing, rest, log: logger, now })
+  return createStats({ sql, store: concurrent, rest, log: logger, now })
 }
 
 const callsTo = (fetch: { calls: FakeRequest[] }, path: string) =>
@@ -306,9 +306,9 @@ describe("stats job", () => {
     expect(await s.stats.job.due(sql, new Date(T0 + 12 * HOUR))).toEqual([A])
   })
 
-  it("a lost write race is a skip: no error, one event, an info line", async () => {
+  it("skips the write without an error when stats_n changed concurrently", async () => {
     const logs: [string, string, unknown][] = []
-    const stats = setupRaced({ [statsPath(A)]: osStats({ floor: 1, owners: 2 }) }, logs)
+    const stats = setupConflict({ [statsPath(A)]: osStats({ floor: 1, owners: 2 }) }, logs)
     await addCollection(A, { stats_tier: "cold", next_stats_at: new Date(T0), total_supply: 10 })
     const scheduler = createScheduler([stats.job], { sql, log, report, now })
     await scheduler.tick()
@@ -316,15 +316,15 @@ describe("stats job", () => {
     expect(reports).toEqual([])
     expect(await statsEvents()).toHaveLength(1)
     expect((await rowOf(A)).stats_n).toBe(1)
-    // The racing writer stores no stats row, so any row here would be the loser's committed one.
+    // The concurrent writer stores no stats row, so any row here would come from the skipped write.
     expect(await statRows(A)).toHaveLength(0)
     expect(logs.filter(([level]) => level !== "info")).toEqual([])
     expect(
-      logs.filter(([, msg]) => msg === "stats write skipped: another poll wrote first"),
-    ).toEqual([["info", "stats write skipped: another poll wrote first", { contract: A }]])
+      logs.filter(([, msg]) => msg === "stats write skipped: stats_n changed concurrently"),
+    ).toEqual([["info", "stats write skipped: stats_n changed concurrently", { contract: A }]])
   })
 
-  it("an error other than a lost race still reaches the scheduler's reporter", async () => {
+  it("still reports errors other than a stats conflict", async () => {
     const broken: Store = {
       ...store,
       async writeOffchain() {
@@ -782,9 +782,9 @@ describe("requestStats", () => {
     expect(s.fetch.calls).toHaveLength(0)
   })
 
-  it("is false, with no warning, when a concurrent write wins the race", async () => {
+  it("returns false without a warning when stats_n changed concurrently", async () => {
     const logs: [string, string, unknown][] = []
-    const stats = setupRaced({ [statsPath(A)]: osStats({ floor: 2 }) }, logs)
+    const stats = setupConflict({ [statsPath(A)]: osStats({ floor: 2 }) }, logs)
     await addCollection(A, { total_supply: 10 })
     expect(await stats.requestStats(A, 1000)).toBe(false)
     expect(await statsEvents()).toHaveLength(1)
