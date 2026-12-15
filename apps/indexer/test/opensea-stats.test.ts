@@ -316,10 +316,12 @@ describe("stats job", () => {
     expect(reports).toEqual([])
     expect(await statsEvents()).toHaveLength(1)
     expect((await rowOf(A)).stats_n).toBe(1)
+    // The racing writer stores no stats row, so any row here would be the loser's committed one.
+    expect(await statRows(A)).toHaveLength(0)
     expect(logs.filter(([level]) => level !== "info")).toEqual([])
-    expect(logs.filter(([, msg]) => msg === "stats write skipped: newer stats written")).toEqual([
-      ["info", "stats write skipped: newer stats written", { contract: A }],
-    ])
+    expect(
+      logs.filter(([, msg]) => msg === "stats write skipped: another poll wrote first"),
+    ).toEqual([["info", "stats write skipped: another poll wrote first", { contract: A }]])
   })
 
   it("an error other than a lost race still reaches the scheduler's reporter", async () => {
@@ -786,6 +788,7 @@ describe("requestStats", () => {
     await addCollection(A, { total_supply: 10 })
     expect(await stats.requestStats(A, 1000)).toBe(false)
     expect(await statsEvents()).toHaveLength(1)
+    expect(await statRows(A)).toHaveLength(0)
     expect(logs.filter(([level]) => level === "warn")).toEqual([])
   })
 

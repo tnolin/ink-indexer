@@ -427,10 +427,10 @@ export function createStats(deps: StatsDeps) {
       if (event) await store.writeOffchain([{ event }], step)
       else await sql.begin(step)
     } catch (err) {
-      // A concurrent poll of the same collection wrote first and its stats are newer; this
-      // transaction rolled back whole, so nothing of it was stored.
+      // Another poll of the same collection wrote first; this transaction rolled back whole, so
+      // nothing of it was stored.
       if (!(err instanceof StatsRaced)) throw err
-      log("info", "stats write skipped: newer stats written", { contract })
+      log("info", "stats write skipped: another poll wrote first", { contract })
       return { wrote: false, outcome: undefined }
     }
     return { wrote: true, outcome: listingFailed ? commonOutcome(listingFailed) : undefined }
