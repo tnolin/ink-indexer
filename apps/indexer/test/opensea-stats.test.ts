@@ -471,7 +471,7 @@ describe("stats job", () => {
     expect(await s.stats.job.due(sql, new Date(T0))).toEqual([A])
   })
 
-  it("a collection OpenSea does not know is asked again at its tier's interval; an error in five minutes", async () => {
+  it("a collection OpenSea does not know under its slug is asked again at its tier's interval and sent to discovery; an error is retried in five minutes", async () => {
     const s = setup({
       [statsPath(A)]: { status: 404, body: {} },
       [statsPath(B)]: { status: 500, body: {} },
@@ -480,7 +480,9 @@ describe("stats job", () => {
       await addCollection(c, { stats_tier: "hot", next_stats_at: new Date(T0), total_supply: 10 })
     await s.stats.job.run(A)
     await s.stats.job.run(B)
+    expect(await rowOf(A)).toMatchObject({ slug: slugOf(A), next_discovery_at: new Date(T0) })
     expect((await rowOf(A)).next_stats_at.getTime()).toBe(T0 + 20 * MIN)
+    expect(await rowOf(B)).toMatchObject({ slug: slugOf(B) })
     expect((await rowOf(B)).next_stats_at.getTime()).toBe(T0 + 5 * MIN)
     expect(await statRows(A)).toHaveLength(0)
     expect(await statRows(B)).toHaveLength(0)

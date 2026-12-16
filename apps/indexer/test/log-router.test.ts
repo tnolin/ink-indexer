@@ -820,3 +820,45 @@ describe("LogRouter with long topic lists", () => {
     expect(Math.max(...sizes)).toBeLessThanOrEqual(settled)
   })
 })
+
+describe("repeated failures on one transport", () => {
+  const record = () => {
+    const lines: [string, string][] = []
+    return { lines, logger: (level: string, msg: string) => lines.push([level, msg]) }
+  }
+  const REPEATED = "getLogs failed repeatedly"
+
+  it("are logged as a warning when another transport answers the span, and never as an error", async () => {
+    const { lines, logger } = record()
+    const a = transport("a", 1_000, () => true)
+    const b = transport("b", 10)
+    const router = new LogRouter([a, b], fakeClock(), logger)
+    for (let i = 0; i < 6; i++) await router.getLogs(100n, FAR, NO_FILTER)
+    expect(lines.filter(([, msg]) => msg === REPEATED)).toEqual([["warn", REPEATED]])
+    expect(lines.filter(([level]) => level === "error")).toEqual([])
+  })
+
+  it("are logged once as an error when no transport answers and the read backs off", async () => {
+    const { lines, logger } = record()
+    const a = transport("a", 1_000, (_f, _t, call) => call <= 5)
+    const router = new LogRouter([a], fakeClock(), logger)
+    await router.getLogs(100n, FAR, NO_FILTER)
+    expect(lines.filter(([, msg]) => msg === REPEATED)).toEqual([["error", REPEATED]])
+  })
+
+  it("are logged before the router sends shorter filter lists", async () => {
+    const { lines, logger } = record()
+    const a = transport("a", 1_000, () => true)
+    const b = transport("b", 10)
+    const answer = b.getLogs
+    b.getLogs = async (params) => {
+      if (((params.topics[1] ?? []) as string[]).length > 1) throw new Error("too many topics")
+      return answer(params)
+    }
+    const router = new LogRouter([a, b], fakeClock(), logger)
+    for (let i = 0; i < 4; i++) await router.getLogs(100n, FAR, NO_FILTER)
+    const list = ["0x01", "0x02", "0x03"] as const
+    await router.getLogs(100n, FAR, { topics: [`0x${"5a".repeat(32)}`, [...list]] })
+    expect(lines.filter(([, msg]) => msg === REPEATED)).toEqual([["warn", REPEATED]])
+  })
+})

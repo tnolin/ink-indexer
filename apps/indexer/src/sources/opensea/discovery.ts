@@ -99,7 +99,23 @@ const same = (a: unknown, b: unknown) =>
 
 type PageRow = { [K in keyof ReturnType<typeof pageColumns>]: unknown }
 
-/** Collections with no slug whose lookup is due. */
+/**
+ * OpenSea no longer knows the stored slug (the collection was renamed): make discovery due now.
+ * A lookup that is already pending is not restarted.
+ */
+export async function requestRediscovery(
+  sql: Sql,
+  contract: string,
+  slug: string,
+  at: number,
+): Promise<void> {
+  await sql`
+    update indexer.nft_collections
+    set discovery_attempts = 0, next_discovery_at = ${new Date(at)}
+    where contract = ${contract} and slug = ${slug} and next_discovery_at is null`
+}
+
+/** Collections whose slug lookup is due. */
 export function createDiscoveryJob(deps: OsJobDeps): Job {
   const { sql, rest, snapshots, accounts, log } = deps
   const now = deps.now ?? Date.now
@@ -139,7 +155,7 @@ export function createDiscoveryJob(deps: OsJobDeps): Job {
     async due(sql, at) {
       const rows = await sql<{ contract: string }[]>`
         select contract from indexer.nft_collections
-        where slug is null and next_discovery_at <= ${at}
+        where next_discovery_at <= ${at}
         order by next_discovery_at limit ${JOBS_PER_TICK}`
       return rows.map((r) => r.contract)
     },
@@ -155,7 +171,8 @@ export function createDiscoveryJob(deps: OsJobDeps): Job {
       >`
         select slug, standard, seadrop, next_drops_at, creator_address
         from indexer.nft_collections where contract = ${contract}`
-      if (!row || row.slug) return
+      if (!row) return
+      const rediscovery = row.slug !== null
 
       const found = await rest.get(`/chain/ink/contract/${contract}`, 2, parseContract, OS_REQUEST)
       if (!found.ok) {
@@ -204,13 +221,17 @@ export function createDiscoveryJob(deps: OsJobDeps): Job {
           : {}),
         discovery_attempts: 0,
         next_discovery_at: null,
-        discovered_at: new Date(t),
+        ...(rediscovery ? {} : { discovered_at: new Date(t) }),
         next_metadata_at: new Date(
           t + (accountFailed ? accountRetryMs(accountFailed) : await refreshDelay(sql, contract)),
         ),
-        verdict_dirty: true,
+        // The page gates only change with the slug, the page or the creator; the metadata refresh
+        // marks the verdict for the others.
+        ...(rediscovery && row.slug === page.value.slug ? {} : { verdict_dirty: true }),
         // A SeaDrop collection gets its drop page now, unless that is already due.
-        ...(row.seadrop && (row.next_drops_at === null || row.next_drops_at.getTime() > t)
+        ...(!rediscovery &&
+        row.seadrop &&
+        (row.next_drops_at === null || row.next_drops_at.getTime() > t)
           ? { next_drops_at: new Date(t) }
           : {}),
       }
@@ -263,10 +284,12 @@ export function createMetadataJob(deps: OsJobDeps): Job {
       if (!page.ok) {
         const early = commonOutcome(page)
         if (early) return early
-        // Gone from OpenSea: look again tomorrow. Any other error: backed off.
+        // Gone under this slug (renamed): look again tomorrow, and find the current slug meanwhile.
+        // Any other error: backed off.
         if (page.reason !== "not_found") return void (await errored(contract, page.client === true))
         await answeredFor(sql, contract, "metadata")
         await reschedule(contract, METADATA_REFRESH_MS)
+        await requestRediscovery(sql, contract, row.slug, now())
         return
       }
       if (!page.value) return void (await errored(contract))

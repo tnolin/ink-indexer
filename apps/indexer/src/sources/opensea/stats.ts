@@ -27,6 +27,7 @@ import {
 import { combineFloor, floorParts, onNftx } from "../nftx/floor"
 import type { Tx } from "../source"
 import { answeredFor, failedFor } from "./backoff"
+import { requestRediscovery } from "./discovery"
 import type { OsResult } from "./rest"
 import { commonOutcome, type Job, type JobOutcome, type OsJobDeps } from "./scheduler"
 
@@ -283,7 +284,7 @@ export function createStats(deps: StatsDeps) {
       }
       if (opts.scheduled) {
         await holdListed(contract, !res.ok && res.reason === "not_found")
-        // Unknown to OpenSea: look again at the tier's own pace. Any other failure: backed off.
+        // Unknown under this slug: poll again at the tier's pace and look up the slug. Else: backed off.
         const unknown = !res.ok && res.reason === "not_found"
         if (unknown) await answeredFor(sql, contract, "stats")
         await reschedule(
@@ -294,6 +295,7 @@ export function createStats(deps: StatsDeps) {
               ? TRANSIENT_RETRY_MS
               : await failedFor(sql, contract, "stats", !res.ok && res.client === true),
         )
+        if (unknown) await requestRediscovery(sql, contract, slug, now())
       }
       return { wrote: false, outcome: undefined }
     }
