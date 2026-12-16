@@ -99,7 +99,7 @@ export const LIST_SEED = 50
 const SIZE_REFUSAL =
   /(too many|exceeds?|maximum|limit)\b.*\b(topics?|addresses|address list|filter)|\b(topics?|addresses|filter)\b.*\b(too many|exceeds?|maximum|limit)|payload too large|request entity too large|body size/i
 const GROW_AFTER = 20
-/** A cut range doubles back toward its seed once this long has passed since its last cut, so a transport that was halved while the endpoint was struggling is not held down by a long run of successes alone. */
+/** A cut range is doubled, up to its starting size, once this long has passed since its last cut, so a transport that was halved while the endpoint was struggling is not held down by a long run of successes alone. */
 export const REGROW_MS = 120_000
 const BENCH_AFTER = 5
 const BENCH_MS = 60_000
@@ -120,16 +120,16 @@ type TransportState = {
   range: number
   successes: number
   failures: number
-  /** Failures in a row, not reset by benching; drives the error-level log. */
+  /** Failures in a row, not reset by suspension; drives the error-level log. */
   consecutive: number
   benchedUntil: number
-  /** When the range was last halved or regrown; the next regrowth is `REGROW_MS` after it. */
+  /** When the range was last halved or doubled; the next doubling is `REGROW_MS` after it. */
   cutAt: number
   head: bigint
   headAt: number
 }
 
-/** A rate-limit answer: an RPC error code or an HTTP 429. Slowing down is the cure, not shorter lists. */
+/** A rate-limit answer: an RPC error code or an HTTP 429. Waiting before the next request resolves it; shorter lists do not. */
 function isRateLimit(err: unknown): boolean {
   for (let e = err, depth = 0; e && typeof e === "object" && depth < 8; depth++) {
     if (RATE_LIMIT_CODES.has((e as { code?: unknown }).code as number)) return true
@@ -380,7 +380,7 @@ export class LogRouter {
         }
       }
       if (failed) continue
-      // Every transport is benched or behind `from`: back off, then try the same span again.
+      // Every transport is suspended or behind `from`: back off, then try the same span again.
       flush("error")
       await this.clock.sleep(wait)
       wait = Math.min(wait * 2, MAX_WAIT_MS)
@@ -389,7 +389,7 @@ export class LogRouter {
 
   /**
    * Each healthy transport's own eth_blockNumber, from the same cache `getLogs` uses (a cached head
-   * below `from` is read again). A transport that is benched or fails to answer is left out.
+   * below `from` is read again). A transport that is suspended or fails to answer is left out.
    */
   async heads(from: bigint): Promise<{ name: string; head: bigint }[]> {
     const now = this.clock.now()
@@ -407,9 +407,9 @@ export class LogRouter {
   }
 
   /**
-   * Doubles the range of every transport that was cut and has not been cut or regrown for `REGROW_MS`,
-   * up to its seed. A benched transport regrows too; its bench is not touched. A transport that fails
-   * again at the larger range is cut again.
+   * Doubles the range of every transport that was cut and has not been cut or doubled for `REGROW_MS`,
+   * up to its starting size. A suspended transport is doubled too; its suspension is not touched. A
+   * transport that fails again at the larger range is cut again.
    */
   private regrow(now: number): void {
     for (const s of this.states) {
@@ -456,7 +456,7 @@ export function toChainLog(l: RpcLog): ChainLog {
 
 /** Hard limit for every RPC request. */
 export const RPC_TIMEOUT_MS = 15_000
-/** Ink's websocket-only Gelato host serves its HTTP RPC on another host. */
+/** A WebSocket-only endpoint serves its HTTP RPC on another host. */
 const HTTP_HOSTS: Record<string, string> = { "ws-gel.inkonchain.com": "rpc-gel.inkonchain.com" }
 
 /**
@@ -474,7 +474,7 @@ export function httpUrlFor(url: string): string {
   return u.toString()
 }
 
-/** JSON-RPC codes that mean "slow down" rather than "your request is wrong": -32005 (limit exceeded), 429 and QuickNode's -32007. */
+/** JSON-RPC codes that mean "slow down" rather than "your request is wrong": -32005 (limit exceeded), 429 and a provider-specific code, -32007. */
 const RATE_LIMIT_CODES = new Set([-32005, 429, -32007])
 
 /**
@@ -494,7 +494,7 @@ export function isTransportError(err: unknown): boolean {
 
 /**
  * An error an endpoint can give for a span at its tip that its head already covers: an RPC error
- * response that is not a transport failure, or an HTTP 5xx response (dRPC answers 500 with no useful
+ * response that is not a transport failure, or an HTTP 5xx response (some providers answer 500 with no
  * message). Connection failures, timeouts and rate limits (including HTTP 429) are not included.
  */
 export function isTipRefusal(err: unknown): boolean {

@@ -264,7 +264,7 @@ describe("Chimera's constant supply", () => {
           1n,
         )
       )[0]
-    // WIRED at 63,336,236, WIRED at launch, BLOOP at 63,336,236, IM.
+    // Recorded tokens: WIRED with and without a permanent supply, BLOOP with one and IM without.
     expect(await read(WIRED, wiredCollection, 164n * e18, e18, 835n)).toBe(999n * e18)
     expect(await read(WIRED, wiredCollection, 999n * e18, e18, 0n)).toBe(999n * e18)
     expect(

@@ -303,7 +303,7 @@ describe("a campaign the token side cannot place", () => {
 
 describe("replays", () => {
   it("replaying the span over an existing nft.launch row keeps that row and adds launchpad.launch once", async () => {
-    // What the release before this one wrote: the campaign's log alone, so no pool logs at its block.
+    // Rows written by earlier versions: the campaign's log alone, so no pool logs at its block.
     const before = withCampaign(
       "chimera-wired-launch",
       LAUNCH_BLOCK + 5n,

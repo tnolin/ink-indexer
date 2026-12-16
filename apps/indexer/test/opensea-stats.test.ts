@@ -183,7 +183,7 @@ describe("tiers", () => {
     const minting = addr(0x200)
     await addCollection(minting, { verdict: "real" })
     await addMint(minting, 60)
-    // Filtered is never hot or warm, however much it sells or mints.
+    // Filtered is never in the 20-minute or 2-hour tier, however much it sells or mints.
     const filteredQuiet = addr(0x201)
     await addCollection(filteredQuiet, { verdict: "filtered" })
     await addSales(filteredQuiet, 1, (10 * DAY) / SEC)
@@ -199,7 +199,7 @@ describe("tiers", () => {
     const noSlug = addr(0x204)
     await addCollection(noSlug, { slug: null })
     await addMint(noSlug, 30)
-    // Listed within 30 days but not sold: tracked, so warm.
+    // Listed within 30 days but not sold: tracked, so in the 2-hour tier.
     const listed = addr(0x205)
     await addCollection(listed, { last_listing_at: new Date(T0 - 5 * DAY) })
 
@@ -298,7 +298,7 @@ describe("stats job", () => {
         listedCapped: false,
       },
     ])
-    // Cold: the next poll is in 12 hours, and it is not due before.
+    // The 12-hour tier: the next poll is in 12 hours, and it is not due before.
     const row = await rowOf(A)
     expect(row.next_stats_at.getTime()).toBe(T0 + 12 * HOUR)
     expect(row.stats_n).toBe(1)
@@ -632,7 +632,7 @@ describe("listed count", () => {
       if (i === 2) expect(counts()).toEqual([1, 1, 0])
       if (i === 3) expect(counts()).toEqual([2, 1, 0])
     }
-    // Over 12 hours (37 looks): hot at 0, 1 h, ... 12 h; warm at 0, 6 h, 12 h.
+    // Over 12 hours (37 looks): the 20-minute tier is counted at 0, 1 h, ... 12 h; the 2-hour tier at 0, 6 h, 12 h.
     expect(counts()).toEqual([13, 3, 0])
     expect((await events(hot)).filter((e) => e.listedCount === 5)).toHaveLength(13)
     expect((await events(warm)).filter((e) => e.listedCount === 5)).toHaveLength(3)

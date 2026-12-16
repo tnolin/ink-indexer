@@ -44,10 +44,10 @@ export type TierCandidate = {
 }
 
 /**
- * The tier of each candidate. Hot: collections minting now, and the 30 tracked collections with
- * the most sales in 7 days (at least one). Warm: the next 70 of the tracked collections, in the
- * same order. Cold: every other candidate, and every `filtered` collection. The order of ties is
- * the contract.
+ * The tier of each candidate. The 20-minute tier (`hot`): collections minting now, and the 30
+ * tracked collections with the most sales in 7 days (at least one). The 2-hour tier (`warm`): the
+ * next 70 of the tracked collections, in the same order. The 12-hour tier (`cold`): every other
+ * candidate, and every `filtered` collection. The order of ties is the contract.
  */
 export function planTiers(rows: TierCandidate[]): Map<string, Tier> {
   const plan = new Map<string, Tier>()

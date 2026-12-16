@@ -27,7 +27,7 @@ A collection's floor token can be sold in a Uniswap continuous clearing auction:
 
 **Prices are per NFT.** The auction's Q96 price times 10^18 over 2^96, rounded down. `currency` is `"ETH"` for the zero address and the lowercase address otherwise; the indexer does not read a token's `symbol()`.
 
-**Late and reorganised.** An auction kept after its collection exists, for instance because the collection was created later, emits `created` at the block of the batch that kept it, and its other phases follow in block order. A rollback deletes the bids, auctions and phases above the fork block, unkeeps an auction that was kept above it (a hand-kept one stays), and clears the phase markers above it, so the phases are written again on the new chain.
+**Late and reorganised.** An auction kept after its collection exists, for instance because the collection was created later, emits `created` at the block of the batch that kept it, and its other phases follow in block order. A rollback deletes the bids, auctions and phases above the fork block, clears the kept flag of an auction that was kept above it (a hand-kept one stays), and clears the phase markers above it, so the phases are written again on the new chain.
 
 ## Consequences
 

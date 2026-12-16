@@ -132,11 +132,31 @@ A swap in the Uniswap v4 pool of a token that has bonded.
 
 For `inkfun`, `launchId` is the curve contract's address left-padded to 32 bytes, and `hook` is the pool hook the token graduates into. On its trades, `curveValue` is the net quote the curve holds, `soldBps` and `progressBpsAfter` are both the net quote over `target`, and a buy's `quoteAmount` includes the curve fee. After graduation the `launchpad.bond` event carries the pool, and `launchpad.swap` events carry `supply`, the total supply after the graduation burn minus the dead address's balance.
 
-For `tsunami`, `launchId` is the curve contract's address left-padded to 32 bytes, and `hook` is the pool's hook. On its trades, `curveValue` is the net quote raised, `soldBps` and `progressBpsAfter` are the net quote raised over `target` (10,000 at the closing trade), and a buy's `quoteAmount` is the gross amount spent. Every amount, price, market cap and liquidity is in the quote currency's own base units, which can be 6, 8 or 18 decimals. `totalSupply` and the `supply` on swaps leave out any inventory the Riptide vault holds for a Riptide launch. After graduation the `launchpad.bond` event carries the pool in Calamari's PoolManager, and a pool that Tsunami later moves keeps indexing under the same token.
+For `tsunami`:
 
-For `hookit`, `launchId` is the token's address left-padded to 32 bytes, because the factories' numeric ids repeat. A token from a Master factory starts in a Uniswap v4 pool: its launch has `startsInPool: true`, `targetRaise: null`, the pool's `hook`, `customHook` and `hookModules` (the modules the launch enabled, such as `Anti-Snipe` or `Auto-Burn`, in the order Hookit lists them), and `markets` (every pool's quote asset and pool id, market 0 first) when it launched into several pools. A token from the bonding factory starts on a curve under the graduated-fee hook: its trades carry `curveValue` (the net quote raised), `target` (the graduation quote) and `soldBps` and `progressBpsAfter` (the net quote raised over `target`, 10,000 at graduation), and its launch has `hookModules: null` and its `launchpad.bond` event carries the pool it graduates into. On a swap in a Master pool, `quoteLiquidity` and `tokenLiquidity` are the amounts inside the pool's tick range. Swaps made by a pool's own hook (buybacks) update the pool's state but are not events. A token's `supply` leaves out tokens burned to the zero address as well as the dead address; burned tokens lower the supply only once the token trades in a pool, and curve trades use the supply read at launch. For a token with several pools, `athMarketCap` is kept for each pool separately, because the pools' quote currencies differ. Every amount, price, market cap and liquidity is in the quote currency's own base units, which can be 6, 8 or 18 decimals. The token is stored with `tokens.phase` `pool`; a Classic token is `curve` until it graduates and `bonded` after.
+- `launchId` is the curve contract's address left-padded to 32 bytes, and `hook` is the pool's hook.
+- On its trades, `curveValue` is the net quote raised, `soldBps` and `progressBpsAfter` are the net quote raised over `target` (10,000 at the closing trade), and a buy's `quoteAmount` is the gross amount spent.
+- Every amount, price, market cap and liquidity is in the quote currency's own base units, which can be 6, 8 or 18 decimals.
+- `totalSupply` and the `supply` on swaps leave out any inventory the Riptide vault holds for a Riptide launch.
+- After graduation the `launchpad.bond` event carries the pool in Calamari's PoolManager, and a pool that Tsunami later moves keeps indexing under the same token.
 
-For `chimera`, a campaign launched from the Chimera factory also becomes a token. Its `launchpad.launch` comes from the campaign's `CampaignCreated` log, with `launchId` the token's address left-padded to 32 bytes, `startsInPool: true`, `targetRaise: null`, the pool's `hook` (ChimeraHook404), the pool's quote asset (WETH) and `poolId`. `totalSupply` and every swap's `supply` are the token's constant supply, `totalSupply + permanentSupply × unit`: activating an NFT burns `unit` tokens to the zero address and redeeming one mints them back, so `totalSupply` alone changes with every activation while the sum does not. On a swap, `quoteLiquidity` and `tokenLiquidity` are the amounts inside the launch range. The `nft.launch` event of the same log describes the collection.
+For `hookit`:
+
+- `launchId` is the token's address left-padded to 32 bytes, because the factories' numeric ids repeat.
+- **Master factory tokens** start in a Uniswap v4 pool. The launch has `startsInPool: true`, `targetRaise: null`, the pool's `hook`, `customHook` and `hookModules` (the modules the launch enabled, such as `Anti-Snipe` or `Auto-Burn`, in the order Hookit lists them), and `markets` (every pool's quote asset and pool id, market 0 first) when it launched into several pools.
+- **Bonding factory tokens** start on a curve under the graduated-fee hook. Their trades carry `curveValue` (the net quote raised), `target` (the graduation quote), and `soldBps` and `progressBpsAfter` (the net quote raised over `target`, 10,000 at graduation). The launch has `hookModules: null`, and its `launchpad.bond` event carries the pool it graduates into.
+- On a swap in a Master pool, `quoteLiquidity` and `tokenLiquidity` are the amounts inside the pool's tick range. Swaps made by a pool's own hook (buybacks) update the pool's state but are not events.
+- A token's `supply` leaves out tokens burned to the zero address as well as the dead address. Burned tokens lower the supply only once the token trades in a pool, and curve trades use the supply read at launch.
+- For a token with several pools, `athMarketCap` is kept for each pool separately, because the pools' quote currencies differ.
+- Every amount, price, market cap and liquidity is in the quote currency's own base units, which can be 6, 8 or 18 decimals.
+- The token is stored with `tokens.phase` `pool`. A Classic token is `curve` until it graduates and `bonded` after.
+
+For `chimera`, a campaign launched from the Chimera factory also becomes a token:
+
+- Its `launchpad.launch` comes from the campaign's `CampaignCreated` log, with `launchId` the token's address left-padded to 32 bytes, `startsInPool: true`, `targetRaise: null`, the pool's `hook` (ChimeraHook404), the pool's quote asset (WETH) and `poolId`.
+- `totalSupply` and every swap's `supply` are the token's constant supply, `totalSupply + permanentSupply × unit`. Activating an NFT burns `unit` tokens to the zero address and redeeming one mints them back, so `totalSupply` alone changes with every activation while the sum does not.
+- On a swap, `quoteLiquidity` and `tokenLiquidity` are the amounts inside the launch range.
+- The `nft.launch` event of the same log describes the collection.
 
 ## Version 1 rows
 
@@ -245,7 +265,10 @@ A listing that passed the indexer's filter: public, paid in ETH or WETH, and pri
 }
 ```
 
-`priceWei` is per unit. `floorWei` and `floorAt` are the collection's newest stored floor and the time it was read. For a collection with an NFTX market that floor is the lower of the OpenSea floor and the NFTX pool's spot price; when it comes from the pool, `floorAt` is the event's own time, because the pool price holds until the next trade. A floor more than 10 minutes old is read again before the event is written, at most once per collection every 10 minutes; when that read fails, the event carries the older floor with its own `floorAt`. `rank` is OpenSea's rarity rank. It is fetched only for listings priced at or under the floor plus 10%, so it is `null` for the rest, and `null` where OpenSea has no rank.
+- `priceWei` is per unit.
+- `floorWei` and `floorAt` are the collection's newest stored floor and the time it was read. For a collection with an NFTX market that floor is the lower of the OpenSea floor and the NFTX pool's spot price. When it comes from the pool, `floorAt` is the event's own time, because the pool price holds until the next trade.
+- A floor more than 10 minutes old is read again before the event is written, at most once per collection every 10 minutes. When that read fails, the event carries the older floor with its own `floorAt`.
+- `rank` is OpenSea's rarity rank. It is fetched only for listings priced at or under the floor plus 10%, so it is `null` for the rest, and `null` where OpenSea has no rank.
 
 An NFTX listing has `market: "nftx"`, `currency: "ETH"`, `maker` (the listing owner), `orderHash` (the keccak of the transaction hash, log index and token id), `floorMultiple` (150 is 1.50x), `listingType` (`liquid` or `dutch`) and `nftxSlug`. Its `priceWei` is the multiple applied to the pool's spot price at the listing's block, and `expiresAt` is the listing's creation time plus its duration. Every NFTX listing is emitted whatever its price and expiry, except one whose pool has no price.
 
@@ -335,7 +358,12 @@ For `launchpad: "nftx"` the launch is the collection's `CollectionInitialized`: 
 
 ### `nft.auction`
 
-A Uniswap continuous clearing auction of an NFTX floor token, or of the claim token of a launch made through NFTX's launchpad, followed for its whole life. `contract` is the collection. A floor-token auction is followed only when it was created by the collection's NFTX creator, its NFT contract's owner or NFTX's launchpad, is paid in ETH, sells at least half of the floor token's supply and is the collection's first such auction. The launchpad's own auction of a launch is always followed: `token` is its claim token (one claim token is one NFT) and `currency` is `"ETH"` or the currency's address. One type covers its phases:
+A Uniswap continuous clearing auction of an NFTX floor token, or of the claim token of a launch made through NFTX's launchpad, followed for its whole life. `contract` is the collection.
+
+- A floor-token auction is followed only when it was created by the collection's NFTX creator, its NFT contract's owner or NFTX's launchpad, is paid in ETH, sells at least half of the floor token's supply and is the collection's first such auction.
+- The launchpad's own auction of a launch is always followed: `token` is its claim token (one claim token is one NFT) and `currency` is `"ETH"` or the currency's address.
+
+One type covers its phases:
 
 - `created`: the indexer recognised the auction.
 - `live`: bidding opened, at `max(startBlock, the block the tokens arrived)`.

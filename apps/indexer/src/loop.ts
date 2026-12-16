@@ -35,7 +35,7 @@ const SERVED_RETRY_MAX_MS = 30_000
 /** A backfill that has been refused one block this long stops, so a stuck endpoint is noticed. */
 const SERVED_GIVE_UP_MS = 10 * 60_000
 
-/** Spans a skipped source stays on watch for: a refused write in either of them pauses it. */
+/** Spans after a skip in which a refused write pauses the source (the two-span window). */
 const WATCH_SPANS = 2
 
 /** What a span knows about the sources it left out: kept per live process and per backfill run. */
@@ -161,7 +161,7 @@ export class Indexer {
   cursorBlock: bigint | null | undefined
   /** Sources with an open live pause: left out of every live span until the pause is cleared. */
   private readonly livePaused: Set<SourceName>
-  /** The live loop's pauses and watch. The watch is kept in memory, so a restart starts clean. */
+  /** The live loop's pauses and two-span windows. The windows are kept in memory, so a restart starts clean. */
   private readonly liveRun: Run
 
   constructor(
@@ -618,7 +618,7 @@ export class Indexer {
     await this.reloadSources(run.live ? undefined : { athAsOf: span.from - 1n })
   }
 
-  /** Counts one span off the watch of each source that had something to write in it. */
+  /** Counts one span off the two-span window of each source that had something to write in it. */
   private countDown(watch: Run["watch"], touched: ReadonlySet<string>) {
     for (const [name, w] of watch) {
       if (!touched.has(name)) continue

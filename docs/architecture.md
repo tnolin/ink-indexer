@@ -80,15 +80,25 @@ NFT events share a `contract` (also the row's `entity`) and a `source` of `chain
 | `nft.launch` | A Chimera campaign is created, or an NFTX collection opens trading | chain |
 | `nft.auction` | A floor-token auction is kept, opens for bids, updates its clearing price, or ends | chain |
 
-- **Quality checks.** The indexer judges each collection on four checks (OpenSea page, mint structure, traits, and not being farm-minted). A page needs an X or website link that is not on more than 5 collections, and a name that no verified or manually real collection holds and writes the result into `nft.collection`. Collections that pass appear in feeds; the others can still be looked up and followed. ADR 0017 has the rules.
+- **Quality checks.** The indexer judges each collection on four checks: OpenSea page, mint structure, traits, and not being farm-minted.
+  - A page needs an X or website link that is on no more than 5 collections, and a name that no verified or manually marked real collection holds.
+  - The indexer writes the result into `nft.collection`.
+  - Collections that pass appear in feeds; the others can still be looked up and followed.
+  - ADR 0017 has the rules.
 - **Combined floor.** For a collection with an NFTX market, the floor in `nft.stats` and `nft.listing` is the lower of the OpenSea floor and the NFTX pool's spot price, with `floorMarket` saying which one. Pool prices come from the pool's `PoolStateUpdated` logs and are stored per log, so a reorg removes them with their block (ADR 0042).
-- **Floor-token auctions.** Every auction the factory creates is stored with its bids. Only an auction that sells a collection's floor token, was created by the collection's NFTX creator, its contract's owner or NFTX's launchpad, is paid in ETH, sells at least half the floor token's supply and is the collection's first such auction is announced, once per phase. `pnpm nft:auction` links one by hand (ADR 0044). The auction of a launch made through NFTX's launchpad is always announced, with its claim token as `token` and its own currency (ADR 0046).
+- **Floor-token auctions.** Every auction the factory creates is stored with its bids.
+  - An auction is announced, once per phase, only when it sells a collection's floor token, was created by the collection's NFTX creator, its contract's owner or NFTX's launchpad, is paid in ETH, sells at least half the floor token's supply and is the collection's first such auction.
+  - `pnpm nft:auction` links one by hand (ADR 0044).
+  - The auction of a launch made through NFTX's launchpad is always announced, with its claim token as `token` and its own currency (ADR 0046).
 - **Mint milestones.** Any collection judged or marked real gets progress and sold-out events from the indexer's own mint count, not only SeaDrop drops (ADR 0043).
 - **One log, several events.** `indexer.events` is unique on `(tx_hash, log_index, sub)`, so a sweep or a log that crosses two mint milestones yields one row per event (ADR 0016).
 - **OpenSea budget.** Every process using the key draws from one request budget in Postgres (ADR 0019), so the hourly limit holds across processes.
 - **Stream.** Listings arrive over the Stream in shards of 50 collections per connection, with a one-connection fallback for every collection (ADR 0017).
 - **Backfill.** `pnpm backfill --sources` reads only the named sources: `inkypump`, `inkfun` (ink.fun launches, curve trades and migrations), `tsunami` (Tsunami launches, curve trades and graduations), `hookit` (Hookit launches, Classic curve trades and graduations), `v4-swaps` (Uniswap v4 swaps and burns for registered pools), `nft-mints` (mints, burns, SeaDrop), `nft-sales` (Seaport) and `nft-launches` (Chimera campaigns, tokens and pools) and `nftx` (NFTX collections, pool prices, sales, listings and auctions).
-- **Backfill beside `start`.** A backfill write reads the chain head, confirms the rows below it and checks that no confirmed row is above an unconfirmed one, and writes again at a newer head when one is (ADR 0038). A platform stays out of `INDEXER_SOURCES` while its own backfill runs, and a short final stop backfills the last blocks up to the cursor and hands it over. The source groups it backfills may overlap the live tick's rows: duplicates are dropped, the ath only rises, and a dead balance is written only for a newer block.
+- **Backfill beside `start`.** A backfill write reads the chain head, confirms the rows below it and checks that no confirmed row is above an unconfirmed one, and writes again at a newer head when one is (ADR 0038).
+  - A platform stays out of `INDEXER_SOURCES` while its own backfill runs.
+  - A short final stop backfills the last blocks up to the cursor and hands it over.
+  - The source groups it backfills may overlap the live tick's rows: duplicates are dropped, the ath only rises, and a dead balance is written only for a newer block.
 
 ## Data model
 
@@ -124,9 +134,9 @@ The indexer owns the `indexer` schema. Everything in it can be rebuilt from the 
 - A WebSocket subscription announces new heads and reconnects automatically; the loop backfills from the last processed block.
 - A tick whose head is not above the cursor reads every endpoint's own `eth_blockNumber` and uses the highest, so one endpoint stuck on an old block cannot stall ingestion (ADR 0025).
 - Events are written unconfirmed and marked confirmed after 1 block, so consumers can choose how to handle reorgs.
-- RPC: dRPC, Ink's public QuickNode and Gelato endpoints over HTTP with a 15 second request limit. Reads go to the endpoint with the best recent success and latency and fail over on error. See ADR 0014 and [Ink RPC docs](https://docs.inkonchain.com/tools/rpc).
+- RPC: the endpoints listed in the RPC settings, read over HTTP with a 15 second request timeout. A request that fails moves to the next endpoint, and endpoints are re-ranked every 10 seconds by recent success and latency. See ADR 0014 and [Ink RPC docs](https://docs.inkonchain.com/tools/rpc).
 - When Postgres refuses one source's rows as bad data (SQLSTATE class 22 or 23), that source skips the span while the others write it, and is paused if it fails again within its next two spans that carried data or finds a launch missing. Each skip and pause is recorded in `indexer.quarantine`, and `pnpm quarantine clear <source>` resumes a paused source (ADR 0048).
-- A getLogs range cut by an endpoint doubles back toward its seed every 2 minutes, so a rate-limited endpoint is used again (ADR 0049).
+- A `getLogs` range reduced after errors is doubled every 2 minutes, up to its starting size, so an endpoint that was rate limited returns to full use (ADR 0049).
 - A stall watchdog exits the process when the cursor stops moving, so a supervisor restarts it (ADR 0014). With `SENTRY_DSN` set, fatal and stall exits are reported to Sentry (ADR 0015), as are a few warnings that mean a launch or graduation could not be indexed as the chain reports it (ADR 0039). Other errors are logged as JSON.
 
 ## Decisions

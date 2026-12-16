@@ -27,9 +27,9 @@ ADR 0006 chose OpenSea API v2 and the Stream API for Ink NFTs. Chain logs say wh
 | Creator accounts | At discovery, and again once an account is over 7 days old | The owner's account: username and verified flag |
 
 **Stats tiers.**
-- Hot, every 20 minutes: collections minting now, and the 30 with the most on-chain sales in 7 days.
-- Warm, every 2 hours: the next 70 tracked collections.
-- Cold, every 12 hours: any other collection with a slug and a sale or listing in 30 days.
+- The 20-minute tier: collections minting now, and the 30 with the most on-chain sales in 7 days.
+- The 2-hour tier: the next 70 tracked collections.
+- The 12-hour tier: any other collection with a slug and a sale or listing in 30 days.
 - A listing that passes the filter while its collection's floor is more than 10 minutes old asks for one refresh (at most one per collection per 10 minutes) and waits up to 10 seconds for it (ADR 0028).
 - An `nft.stats` event is written when the floor, owners, volume, sales or listed count changes.
 

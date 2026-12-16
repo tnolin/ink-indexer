@@ -233,7 +233,7 @@ export async function rollbackRows(tx: Tx, fork: bigint, prepared: NftxRollback)
   await tx`delete from indexer.nftx_collections where created_block > ${f}`
   // Auctions: those created above the fork go, with their bids; a phase written above it is
   // forgotten, so the replay announces it again. An auction kept by a collection created above the
-  // fork is unkept, unless it was linked by hand.
+  // fork has its kept flag cleared, unless it was linked by hand.
   await tx`delete from indexer.nftx_auction_bids where block > ${f}`
   await tx`delete from indexer.nftx_auctions where created_block > ${f}`
   await tx`

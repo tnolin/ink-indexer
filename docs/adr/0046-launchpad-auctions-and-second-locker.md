@@ -13,7 +13,7 @@ The launchpad works with a second Locker, deployed in block 61,714,955 with its 
 
 ## Decision
 
-**The launchpad is watched.** `LaunchCreated` is accepted only from the launchpad address. The auction it names is the collection's own, because the launchpad created both in one transaction. When that auction is in the factory's creations and sells the claim token the log names, it is kept for the launch's collection at once. No floor-token, currency, supply, sender or first-auction check applies. The launch's collection is marked `launchpad_created` and so gets the automatic `real` verdict, whoever sent the transaction. Auctions outside the launchpad follow ADR 0044 unchanged.
+**Launchpad logs are read.** `LaunchCreated` is accepted only from the launchpad address. The auction it names is the collection's own, because the launchpad created both in one transaction. When that auction is in the factory's creations and sells the claim token the log names, it is kept for the launch's collection at once. No floor-token, currency, supply, sender or first-auction check applies. The launch's collection is marked `launchpad_created` and so gets the automatic `real` verdict, whoever sent the transaction. Auctions outside the launchpad follow ADR 0044 unchanged.
 
 **The event reports what was sold.** For a launchpad auction `token` is the claim token, and `currency` is `"ETH"` or the currency's lowercase address. One claim token is one NFT, so the per-NFT prices, the supply and the cleared amount keep their meaning. Prices and raised amounts are in the currency's smallest unit.
 
