@@ -126,7 +126,8 @@ describe("a job that keeps failing backs off", () => {
       status = 404
       await job.run(C)
       status = failing
-      await sql`update indexer.nft_collections set ${sql({ [column]: new Date(clock) })} where contract = ${C}`
+      // A page that is not found clears the slug; the row gets it back to run the job again.
+      await sql`update indexer.nft_collections set ${sql({ [column]: new Date(clock), slug: row.slug })} where contract = ${C}`
       await job.run(C)
       expect((await nextAt()).getTime()).toBe(clock + 5 * MIN)
     },

@@ -99,6 +99,18 @@ const same = (a: unknown, b: unknown) =>
 
 type PageRow = { [K in keyof ReturnType<typeof pageColumns>]: unknown }
 
+/**
+ * OpenSea no longer knows the collection under its stored slug, which happens when the collection
+ * is renamed there. The slug is cleared and discovery is due at once, so the contract lookup finds
+ * the current one; the attempt count starts over so that lookup has the full retry schedule.
+ */
+export async function forgetSlug(sql: Sql, contract: string, at: number): Promise<void> {
+  await sql`
+    update indexer.nft_collections
+    set slug = null, discovery_attempts = 0, next_discovery_at = ${new Date(at)}
+    where contract = ${contract}`
+}
+
 /** Collections with no slug whose lookup is due. */
 export function createDiscoveryJob(deps: OsJobDeps): Job {
   const { sql, rest, snapshots, accounts, log } = deps
@@ -263,10 +275,10 @@ export function createMetadataJob(deps: OsJobDeps): Job {
       if (!page.ok) {
         const early = commonOutcome(page)
         if (early) return early
-        // Gone from OpenSea: look again tomorrow. Any other error: backed off.
+        // Gone under this slug (renamed): find the current one. Any other error: backed off.
         if (page.reason !== "not_found") return void (await errored(contract, page.client === true))
         await answeredFor(sql, contract, "metadata")
-        await reschedule(contract, METADATA_REFRESH_MS)
+        await forgetSlug(sql, contract, now())
         return
       }
       if (!page.value) return void (await errored(contract))

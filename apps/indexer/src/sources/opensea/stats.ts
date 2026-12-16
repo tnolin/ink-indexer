@@ -21,12 +21,12 @@ import {
   STATS_INTERVAL_S,
   STATS_REQUEST_THROTTLE_MS,
   TIER_EVERY_MS,
-  TRANSIENT_RETRY_MS,
   WARM_SIZE,
 } from "../nft/policy"
 import { combineFloor, floorParts, onNftx } from "../nftx/floor"
 import type { Tx } from "../source"
 import { answeredFor, failedFor } from "./backoff"
+import { forgetSlug } from "./discovery"
 import type { OsResult } from "./rest"
 import { commonOutcome, type Job, type JobOutcome, type OsJobDeps } from "./scheduler"
 
@@ -283,17 +283,17 @@ export function createStats(deps: StatsDeps) {
       }
       if (opts.scheduled) {
         await holdListed(contract, !res.ok && res.reason === "not_found")
-        // Unknown to OpenSea: look again at the tier's own pace. Any other failure: backed off.
-        const unknown = !res.ok && res.reason === "not_found"
-        if (unknown) await answeredFor(sql, contract, "stats")
-        await reschedule(
-          contract,
-          unknown && row.stats_tier
-            ? STATS_INTERVAL_S[row.stats_tier] * 1000
-            : unknown
-              ? TRANSIENT_RETRY_MS
-              : await failedFor(sql, contract, "stats", !res.ok && res.client === true),
-        )
+        // Unknown to OpenSea under this slug (renamed): find the current one. Any other failure:
+        // backed off.
+        if (!res.ok && res.reason === "not_found") {
+          await answeredFor(sql, contract, "stats")
+          await forgetSlug(sql, contract, now())
+        } else {
+          await reschedule(
+            contract,
+            await failedFor(sql, contract, "stats", !res.ok && res.client === true),
+          )
+        }
       }
       return { wrote: false, outcome: undefined }
     }
