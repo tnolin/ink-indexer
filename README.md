@@ -205,7 +205,7 @@ Environment variables, all optional. An invalid value is logged and its default 
 | `pnpm backfill --from <block> --sources <names>` | Reads past blocks for the named source groups. The names are `inkypump`, `inkfun`, `tsunami`, `hookit`, `v4-swaps`, `nft-mints`, `nft-sales`, `nft-launches` and `nftx`; the default is every source. `--to <block>` sets the last block, and `--block-reads <1-16>` sets the block reads in flight |
 | `pnpm nft:mark <contract> <value> [--max-supply <n>]` | Sets a collection's verdict or kind, and optionally its max supply, by hand. The values are listed in the [indexer README](apps/indexer/README.md) |
 | `pnpm nft:auction <auction> <contract>` | Links a floor-token auction to a collection by hand |
-| `pnpm quarantine clear <source>` | Lifts a source's live pause after its blocks are replayed. `indexer.quarantine` records each skip and pause; see the indexer README |
+| `pnpm quarantine clear <source>` | Lifts a source's live pause after its blocks are replayed. `indexer.quarantine` records each skip and pause; see the [indexer README](apps/indexer/README.md) |
 
 The backfill names are source groups; `INDEXER_SOURCES` names platforms. A backfill can run beside `pnpm start` under these rules (ADR 0038):
 

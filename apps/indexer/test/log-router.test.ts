@@ -278,7 +278,7 @@ describe("LogRouter", () => {
     })
   })
 
-  it("is doubled back after 20 consecutive successes, never past its starting range", async () => {
+  it("doubles a cut range after 20 consecutive successes, never past its starting range", async () => {
     const gel = transport("gel", 1_000, (_f, _t, call) => call === 1)
     const router = new LogRouter([gel], fakeClock(), quiet)
     await router.getLogs(1n, FAR, NO_FILTER)

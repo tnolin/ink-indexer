@@ -1,4 +1,4 @@
-# 0003. dRPC primary with Ink public endpoints as failover
+# 0003. A primary RPC provider with Ink public endpoints as failover
 
 Date: 2026-10-02
 Status: Accepted
@@ -9,7 +9,7 @@ The indexer needs WebSocket subscriptions on Ink mainnet. [Ink's RPC docs](https
 
 ## Decision
 
-Use dRPC (`wss://ink.drpc.org`) as the primary endpoint and Ink's public QuickNode and Gelato endpoints as failover, behind one transport that rotates on errors.
+Use one RPC provider's WebSocket endpoint as the primary endpoint and Ink's two public endpoints as failover, behind one transport that rotates on errors.
 
 ## Consequences
 

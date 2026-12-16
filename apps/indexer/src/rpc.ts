@@ -35,7 +35,7 @@ export type LogTransport = {
 }
 export type Clock = { now(): number; sleep(ms: number): Promise<void> }
 
-/** Measured eth_getLogs caps (blocks per call). The seed is also each transport's ceiling. */
+/** Measured eth_getLogs caps (blocks per call). The starting range is also each transport's ceiling. */
 export const RANGE_SEEDS: Record<string, number> = {
   "ink.drpc.org": 100,
   "rpc-qnd.inkonchain.com": 10_000,
