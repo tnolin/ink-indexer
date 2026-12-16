@@ -284,9 +284,7 @@ export function createStats(deps: StatsDeps) {
       }
       if (opts.scheduled) {
         await holdListed(contract, !res.ok && res.reason === "not_found")
-        // Unknown to OpenSea under this slug (renamed): look again at the tier's own pace, and
-        // find the current slug meanwhile. If discovery returns the same slug, the next poll is
-        // not due before that pace. Any other failure: backed off.
+        // Unknown under this slug: poll again at the tier's pace and look up the slug. Else: backed off.
         const unknown = !res.ok && res.reason === "not_found"
         if (unknown) await answeredFor(sql, contract, "stats")
         await reschedule(

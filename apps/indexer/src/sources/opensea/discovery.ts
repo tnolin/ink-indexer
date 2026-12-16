@@ -100,12 +100,8 @@ const same = (a: unknown, b: unknown) =>
 type PageRow = { [K in keyof ReturnType<typeof pageColumns>]: unknown }
 
 /**
- * OpenSea does not know the collection under its stored slug, which happens when the collection
- * is renamed there. Discovery is made due at once, with a fresh attempt count, so the contract
- * lookup finds the current slug. The stored slug stays until then: the collection's verdict and
- * its stream subscription do not depend on the lookup. Nothing changes when the slug has already
- * been replaced or when a lookup is already pending, so a repeated 404 does not restart the
- * backoff.
+ * OpenSea no longer knows the stored slug (the collection was renamed): make discovery due now.
+ * A lookup that is already pending is not restarted.
  */
 export async function requestRediscovery(
   sql: Sql,
@@ -119,7 +115,7 @@ export async function requestRediscovery(
     where contract = ${contract} and slug = ${slug} and next_discovery_at is null`
 }
 
-/** Collections whose slug lookup is due: those with no slug, and those with a slug OpenSea no longer knows. */
+/** Collections whose slug lookup is due. */
 export function createDiscoveryJob(deps: OsJobDeps): Job {
   const { sql, rest, snapshots, accounts, log } = deps
   const now = deps.now ?? Date.now
@@ -176,7 +172,6 @@ export function createDiscoveryJob(deps: OsJobDeps): Job {
         select slug, standard, seadrop, next_drops_at, creator_address
         from indexer.nft_collections where contract = ${contract}`
       if (!row) return
-      // A collection with a slug is looked up again only when its slug was not found.
       const rediscovery = row.slug !== null
 
       const found = await rest.get(`/chain/ink/contract/${contract}`, 2, parseContract, OS_REQUEST)

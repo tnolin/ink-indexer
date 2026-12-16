@@ -288,6 +288,10 @@ export class LogRouter {
     // The last transport whose consecutive failures reached BENCH_AFTER. Whether that is an error
     // depends on the span: another transport may still answer it.
     let repeated: Record<string, unknown> | undefined
+    const flush = (level: "warn" | "error") => {
+      if (repeated) this.logger(level, "getLogs failed repeatedly", repeated)
+      repeated = undefined
+    }
     for (;;) {
       const now = this.clock.now()
       this.regrow(now)
@@ -305,7 +309,7 @@ export class LogRouter {
             s.successes = 0
             s.range = Math.min(s.t.seed, s.range * 2)
           }
-          if (repeated) this.logger("warn", "getLogs failed repeatedly", repeated)
+          flush("warn")
           return { logs, toBlock: end }
         } catch (err) {
           // A refusal that names the size of the lists is not about the tip, wherever the span lies.
@@ -351,7 +355,7 @@ export class LogRouter {
                 listLimit: this.listLimit,
                 error: String(err),
               })
-              if (repeated) this.logger("warn", "getLogs failed repeatedly", repeated)
+              flush("warn")
               throw new ListTooLong()
             }
             const wasMin = s.range === 1
@@ -377,8 +381,7 @@ export class LogRouter {
       }
       if (failed) continue
       // Every transport is benched or behind `from`: back off, then try the same span again.
-      if (repeated) this.logger("error", "getLogs failed repeatedly", repeated)
-      repeated = undefined
+      flush("error")
       await this.clock.sleep(wait)
       wait = Math.min(wait * 2, MAX_WAIT_MS)
     }
