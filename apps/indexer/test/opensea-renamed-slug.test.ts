@@ -112,6 +112,7 @@ async function discovered(routes = ROUTES()) {
   await sql`insert into indexer.nft_collections ${sql({
     contract: HORNET,
     standard: "erc721",
+    verdict: "real",
     next_discovery_at: new Date(T0),
   })}`
   await s.discovery.run(HORNET)
@@ -122,7 +123,7 @@ async function discovered(routes = ROUTES()) {
 }
 
 describe("a collection renamed on OpenSea", () => {
-  it("a stats poll that finds no collection clears the slug and makes discovery due now", async () => {
+  it("a stats poll that finds no collection keeps the slug and makes discovery due now", async () => {
     const s = await discovered()
     s.routes[`/collections/${OLD}/stats`] = { status: 404, body: {} }
     await sql`update indexer.nft_collections set discovery_attempts = 3 where contract = ${HORNET}`
@@ -130,7 +131,8 @@ describe("a collection renamed on OpenSea", () => {
     await s.statsJob.run(HORNET)
 
     expect(await rowOf()).toMatchObject({
-      slug: null,
+      slug: OLD,
+      verdict: "real",
       discovery_attempts: 0,
       next_discovery_at: new Date(clock),
     })
@@ -144,7 +146,7 @@ describe("a collection renamed on OpenSea", () => {
     await s.metadata.run(HORNET)
 
     expect(await rowOf()).toMatchObject({
-      slug: null,
+      slug: OLD,
       discovery_attempts: 0,
       next_discovery_at: new Date(clock),
     })
@@ -175,15 +177,16 @@ describe("a collection renamed on OpenSea", () => {
     expect(await statRows()).toHaveLength(1)
   })
 
-  it("the new slug is the one the stream is told to track", async () => {
+  it("the stream keeps the old slug until discovery stores the new one", async () => {
     const s = await discovered()
     s.routes[`/collections/${OLD}/stats`] = { status: 404, body: {} }
     s.routes[`/chain/ink/contract/${HORNET}`] = renamedContract(NEW)
     s.routes[`/collections/${NEW}`] = renamedPage(NEW)
     clock = T0 + HOUR
     await s.statsJob.run(HORNET)
-    await s.scheduler.tick()
     await sql`insert into indexer.nft_overrides ${sql({ contract: HORNET, verdict: "real" })}`
+    expect(await trackedSlugs(sql)).toEqual([OLD])
+    await s.scheduler.tick()
     expect(await trackedSlugs(sql)).toEqual([NEW])
   })
 
@@ -197,6 +200,7 @@ describe("a collection renamed on OpenSea", () => {
 
     expect((await rowOf()).slug).toBe(OLD)
     expect(await collectionEvents()).toHaveLength(1)
+    expect(await rowOf()).toMatchObject({ verdict: "real", next_discovery_at: null })
     // The stats 404 persists under the same slug: the next poll waits for the tier's interval.
     expect(await s.statsJob.due(sql, new Date(clock))).toEqual([])
     expect(await s.statsJob.due(sql, new Date(clock + 20 * MIN))).toEqual([HORNET])
@@ -213,6 +217,7 @@ describe("a collection renamed on OpenSea", () => {
 
     const events = await collectionEvents()
     expect(events).toHaveLength(2)
+    expect(events.map((e) => e.verdict)).toEqual(["real", "real"])
     expect(events[1]).toMatchObject({
       slug: NEW,
       openseaUrl: `https://opensea.io/collection/${NEW}`,
@@ -227,7 +232,8 @@ describe("a collection renamed on OpenSea", () => {
     await s.statsJob.run(HORNET)
     await s.scheduler.tick()
     expect(await rowOf()).toMatchObject({
-      slug: null,
+      slug: OLD,
+      verdict: "real",
       discovery_attempts: 1,
       next_discovery_at: new Date(clock + 5 * MIN),
     })

@@ -27,7 +27,7 @@ import {
 import { combineFloor, floorParts, onNftx } from "../nftx/floor"
 import type { Tx } from "../source"
 import { answeredFor, failedFor } from "./backoff"
-import { forgetSlug } from "./discovery"
+import { requestRediscovery } from "./discovery"
 import type { OsResult } from "./rest"
 import { commonOutcome, type Job, type JobOutcome, type OsJobDeps } from "./scheduler"
 
@@ -242,8 +242,7 @@ export function createStats(deps: StatsDeps) {
   /**
    * A scheduled poll failed before it could count: a listed count that is due moves back by
    * `LISTED_RETRY_MS`, so a collection with no tier (only `listed_due_at` makes it due) is not
-   * polled on every tick. A collection OpenSea does not know under its slug is sent to discovery,
-   * and stops counting after a few tries.
+   * polled on every tick. A collection OpenSea does not know is dropped after a few tries.
    */
   async function holdListed(contract: string, notFound: boolean): Promise<void> {
     const t = now()
@@ -298,7 +297,7 @@ export function createStats(deps: StatsDeps) {
               ? TRANSIENT_RETRY_MS
               : await failedFor(sql, contract, "stats", !res.ok && res.client === true),
         )
-        if (unknown) await forgetSlug(sql, contract, slug, now())
+        if (unknown) await requestRediscovery(sql, contract, slug, now())
       }
       return { wrote: false, outcome: undefined }
     }

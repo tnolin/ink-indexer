@@ -351,6 +351,7 @@ export class LogRouter {
                 listLimit: this.listLimit,
                 error: String(err),
               })
+              if (repeated) this.logger("warn", "getLogs failed repeatedly", repeated)
               throw new ListTooLong()
             }
             const wasMin = s.range === 1
