@@ -285,6 +285,9 @@ export class LogRouter {
   ): Promise<{ logs: ChainLog[]; toBlock: bigint }> {
     let wait = 1_000
     let tipRefusals = 0
+    // The last transport that has failed five times in a row on this span. Whether that is an
+    // error depends on the span: another transport may still answer it.
+    let repeated: Record<string, unknown> | undefined
     for (;;) {
       const now = this.clock.now()
       this.regrow(now)
@@ -302,6 +305,7 @@ export class LogRouter {
             s.successes = 0
             s.range = Math.min(s.t.seed, s.range * 2)
           }
+          if (repeated) this.logger("warn", "getLogs failed repeatedly", repeated)
           return { logs, toBlock: end }
         } catch (err) {
           // A refusal that names the size of the lists is not about the tip, wherever the span lies.
@@ -365,17 +369,15 @@ export class LogRouter {
             })
           }
           if (consecutive >= BENCH_AFTER)
-            this.logger("error", "getLogs failed repeatedly", {
-              transport: s.t.name,
-              failures: consecutive,
-              error: String(err),
-            })
+            repeated = { transport: s.t.name, failures: consecutive, error: String(err) }
           failed = true
           break
         }
       }
       if (failed) continue
       // Every transport is benched or behind `from`: back off, then try the same span again.
+      if (repeated) this.logger("error", "getLogs failed repeatedly", repeated)
+      repeated = undefined
       await this.clock.sleep(wait)
       wait = Math.min(wait * 2, MAX_WAIT_MS)
     }
