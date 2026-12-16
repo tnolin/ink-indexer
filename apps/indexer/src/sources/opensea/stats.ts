@@ -21,6 +21,7 @@ import {
   STATS_INTERVAL_S,
   STATS_REQUEST_THROTTLE_MS,
   TIER_EVERY_MS,
+  TRANSIENT_RETRY_MS,
   WARM_SIZE,
 } from "../nft/policy"
 import { combineFloor, floorParts, onNftx } from "../nftx/floor"
@@ -241,7 +242,8 @@ export function createStats(deps: StatsDeps) {
   /**
    * A scheduled poll failed before it could count: a listed count that is due moves back by
    * `LISTED_RETRY_MS`, so a collection with no tier (only `listed_due_at` makes it due) is not
-   * polled on every tick. A collection OpenSea does not know is dropped after a few tries.
+   * polled on every tick. A collection OpenSea does not know under its slug is sent to discovery,
+   * and stops counting after a few tries.
    */
   async function holdListed(contract: string, notFound: boolean): Promise<void> {
     const t = now()
@@ -283,17 +285,20 @@ export function createStats(deps: StatsDeps) {
       }
       if (opts.scheduled) {
         await holdListed(contract, !res.ok && res.reason === "not_found")
-        // Unknown to OpenSea under this slug (renamed): find the current one. Any other failure:
-        // backed off.
-        if (!res.ok && res.reason === "not_found") {
-          await answeredFor(sql, contract, "stats")
-          await forgetSlug(sql, contract, now())
-        } else {
-          await reschedule(
-            contract,
-            await failedFor(sql, contract, "stats", !res.ok && res.client === true),
-          )
-        }
+        // Unknown to OpenSea under this slug (renamed): look again at the tier's own pace, and
+        // find the current slug meanwhile. If discovery returns the same slug, the next poll is
+        // not due before that pace. Any other failure: backed off.
+        const unknown = !res.ok && res.reason === "not_found"
+        if (unknown) await answeredFor(sql, contract, "stats")
+        await reschedule(
+          contract,
+          unknown && row.stats_tier
+            ? STATS_INTERVAL_S[row.stats_tier] * 1000
+            : unknown
+              ? TRANSIENT_RETRY_MS
+              : await failedFor(sql, contract, "stats", !res.ok && res.client === true),
+        )
+        if (unknown) await forgetSlug(sql, contract, slug, now())
       }
       return { wrote: false, outcome: undefined }
     }

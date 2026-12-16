@@ -104,11 +104,17 @@ type PageRow = { [K in keyof ReturnType<typeof pageColumns>]: unknown }
  * is renamed there. The slug is cleared and discovery is due at once, so the contract lookup finds
  * the current one; the attempt count starts over so that lookup has the full retry schedule.
  */
-export async function forgetSlug(sql: Sql, contract: string, at: number): Promise<void> {
+export async function forgetSlug(
+  sql: Sql,
+  contract: string,
+  slug: string,
+  at: number,
+): Promise<void> {
+  // Only the slug that was not found is cleared: another job may already have stored a newer one.
   await sql`
     update indexer.nft_collections
     set slug = null, discovery_attempts = 0, next_discovery_at = ${new Date(at)}
-    where contract = ${contract}`
+    where contract = ${contract} and slug = ${slug}`
 }
 
 /** Collections with no slug whose lookup is due. */
@@ -278,7 +284,7 @@ export function createMetadataJob(deps: OsJobDeps): Job {
         // Gone under this slug (renamed): find the current one. Any other error: backed off.
         if (page.reason !== "not_found") return void (await errored(contract, page.client === true))
         await answeredFor(sql, contract, "metadata")
-        await forgetSlug(sql, contract, now())
+        await forgetSlug(sql, contract, row.slug, now())
         return
       }
       if (!page.value) return void (await errored(contract))

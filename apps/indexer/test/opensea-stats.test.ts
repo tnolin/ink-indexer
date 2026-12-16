@@ -481,6 +481,7 @@ describe("stats job", () => {
     await s.stats.job.run(A)
     await s.stats.job.run(B)
     expect(await rowOf(A)).toMatchObject({ slug: null, next_discovery_at: new Date(T0) })
+    expect((await rowOf(A)).next_stats_at.getTime()).toBe(T0 + 20 * MIN)
     expect(await rowOf(B)).toMatchObject({ slug: slugOf(B) })
     expect((await rowOf(B)).next_stats_at.getTime()).toBe(T0 + 5 * MIN)
     expect(await statRows(A)).toHaveLength(0)

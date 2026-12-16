@@ -143,7 +143,11 @@ describe("a collection renamed on OpenSea", () => {
     clock = T0 + HOUR
     await s.metadata.run(HORNET)
 
-    expect(await rowOf()).toMatchObject({ slug: null, next_discovery_at: new Date(clock) })
+    expect(await rowOf()).toMatchObject({
+      slug: null,
+      discovery_attempts: 0,
+      next_discovery_at: new Date(clock),
+    })
   })
 
   it("discovery stores the new slug and page, and the next stats poll writes a row", async () => {
@@ -193,6 +197,9 @@ describe("a collection renamed on OpenSea", () => {
 
     expect((await rowOf()).slug).toBe(OLD)
     expect(await collectionEvents()).toHaveLength(1)
+    // The stats 404 persists under the same slug: the next poll waits for the tier's interval.
+    expect(await s.statsJob.due(sql, new Date(clock))).toEqual([])
+    expect(await s.statsJob.due(sql, new Date(clock + 20 * MIN))).toEqual([HORNET])
   })
 
   it("a renamed collection writes one nft.collection event for its new page", async () => {

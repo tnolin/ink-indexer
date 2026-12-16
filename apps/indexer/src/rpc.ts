@@ -285,8 +285,8 @@ export class LogRouter {
   ): Promise<{ logs: ChainLog[]; toBlock: bigint }> {
     let wait = 1_000
     let tipRefusals = 0
-    // The last transport that has failed five times in a row on this span. Whether that is an
-    // error depends on the span: another transport may still answer it.
+    // The last transport whose consecutive failures reached BENCH_AFTER. Whether that is an error
+    // depends on the span: another transport may still answer it.
     let repeated: Record<string, unknown> | undefined
     for (;;) {
       const now = this.clock.now()
