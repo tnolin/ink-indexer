@@ -6,7 +6,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Fixed
 
-- Indexer: A collection that is renamed on OpenSea is found again under its new slug and gets stats again. When OpenSea no longer knows a collection by its stored slug, the slug is cleared and the contract lookup runs at once.
+- Indexer: A collection that is renamed on OpenSea is found again under its new slug and gets stats again. When OpenSea no longer knows a collection by its stored slug, the stored slug is kept and the contract lookup runs at once; the new slug replaces it once OpenSea returns one.
 - Indexer: A `getLogs` failure that another endpoint then answers is logged as a warning; an error is logged only when no endpoint answered the span.
 
 ## [indexer-v0.10.1] - 2026-12-15
