@@ -21,7 +21,7 @@ Outside pull requests open once our contributor license agreement (CLA) is in pl
 ## Writing style
 
 - Write for outside developers. Use plain technical wording: name the exact thing and what it does.
-- No metaphors or figures of speech (a check "reports", not "catches"; a range is "doubled", not "regrown"; a source is "paused", not "benched").
+- No metaphors or figures of speech (a check "reports", not "catches"; a range is "doubled", not "regrown"; an endpoint is "suspended", not "benched").
 - No first person in docs or comments; say "MAKO", "the indexer" or "the source".
 - Comments explain why the code works as it does. Do not restate what the code says, and do not record how a change came about.
 - Commit messages and PR titles are short and conventional: `type(scope): what changed`, under about 60 characters.

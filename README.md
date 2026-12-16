@@ -243,7 +243,7 @@ alter table indexer.events drop column sub;
      Postgres `indexer` schema: hooks · tokens · curve_state · trades · events · cursors · recent_blocks
 ```
 
-- **One request per tick.** A tick asks for the logs of all enabled sources in a few `eth_getLogs` requests. Filters that differ only in the event topic or the address share one request, and the response is split back to each filter.
+- **Shared log requests.** A tick asks for the logs of all enabled sources in a few `eth_getLogs` requests. Filters that differ only in the event topic or the address share one request, and the response is split back to each filter.
 - **One catch-up path.** Each new block triggers a catch-up from the last saved block, so backfill, live indexing and reconnects follow one path.
 - **One shared cursor and rollback.** Every source (InkyPump, ink.fun, Tsunami, Hookit, Uniswap v4 pools, NFTs, NFTX) reads the same block range and shares one cursor and one rollback.
 - **Confirmation one block later.** Events are written unconfirmed and confirmed one block later. A reorg rolls back to the last matching block and re-ingests.

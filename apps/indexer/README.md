@@ -64,7 +64,7 @@ Environment variables. All are optional except `DATABASE_URL`. An invalid value 
 | --- | --- | --- |
 | `DATABASE_URL` | none (required) | The Postgres connection string |
 | `INK_RPC_WS_URLS` | the Ink defaults | Comma-separated RPC endpoints |
-| `LOG_LEVEL` | none | The log level |
+| `LOG_LEVEL` | `info` | The minimum log level |
 | `INDEXER_SOURCES` | all seven platforms | The platforms to run, comma-separated: `inkypump` (includes `v4-swaps`), `opensea`, `chimera` (Chimera campaigns, tokens and pools: `nft-launches` and `v4-swaps`), `inkfun` (also includes `v4-swaps`), `tsunami` (also includes `v4-swaps`), `hookit` (also includes `v4-swaps`), `nftx` (NFTX collections, pool prices, sales, listings and floor-token auctions). An unknown or repeated name stops the start. `backfill` without `--sources` covers the enabled platforms |
 | `IPFS_GATEWAY` | `https://cracker.mypinata.cloud` | HTTPS origin of the IPFS gateway for ink.fun token metadata and images |
 | `TSUNAMI_IPFS_GATEWAY` | `https://burning-aqua-planarian.myfilebase.com` | HTTPS origin of an IPFS gateway for Tsunami token metadata |

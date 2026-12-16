@@ -173,7 +173,7 @@ async function addMint(contract: string, ageS: number) {
 }
 
 describe("tiers", () => {
-  it("minting collection is hot; 31st by sales is warm; filtered with a sale in 30 days is cold; idle is untiered", async () => {
+  it("a minting collection is in the 20-minute tier; the 31st by sales is in the 2-hour tier; a filtered one with a sale in 30 days is in the 12-hour tier; an idle one has no tier", async () => {
     // 31 collections with 40, 39, ... 10 sales in the last 7 days.
     const sellers = Array.from({ length: 31 }, (_, i) => addr(0x100 + i))
     for (const [i, c] of sellers.entries()) {
@@ -235,7 +235,7 @@ describe("tiers", () => {
     expect(b.next_stats_at).toBeNull()
   })
 
-  it("the hot and warm tiers are cut at 30 and 70, the rest of the tracked set is cold", () => {
+  it("the 20-minute and 2-hour tiers are cut at 30 and 70, the rest of the tracked set is in the 12-hour tier", () => {
     const rows: TierCandidate[] = Array.from({ length: 120 }, (_, i) => ({
       contract: addr(i + 1),
       filtered: false,
@@ -602,7 +602,7 @@ describe("listed count", () => {
     expect(b).toMatchObject({ contract: B, listedCount: 300, listedCapped: false })
   })
 
-  it("hot collections are counted hourly, warm every 6 hours, cold never", async () => {
+  it("collections in the 20-minute tier are counted hourly, those in the 2-hour tier every 6 hours, those in the 12-hour tier never", async () => {
     const [hot, warm, cold] = [addr(0xc1), addr(0xc2), addr(0xc3)]
     const routes: Parameters<typeof fakeFetch>[0] = {}
     for (const c of [hot, warm, cold]) {
@@ -620,7 +620,7 @@ describe("listed count", () => {
     const counts = () => [hot, warm, cold].map((c) => callsTo(s.fetch, listedPath(c)))
     const events = async (c: string) => (await statsEvents()).filter((e) => e.contract === c)
 
-    // Every 20 minutes for 12 hours; the cold one is also polled, at its tier's own interval.
+    // Every 20 minutes for 12 hours; the 12-hour-tier one is also polled, at its tier's own interval.
     for (let i = 0; i <= 36; i++) {
       clock = T0 + i * 20 * MIN
       for (const c of [hot, warm, cold]) {
