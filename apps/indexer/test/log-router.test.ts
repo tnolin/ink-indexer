@@ -14,7 +14,7 @@ import {
   type LogFilter,
   LogRouter,
   type LogTransport,
-  REGROW_MS,
+  RANGE_DOUBLE_MS,
   seedFor,
 } from "../src/rpc"
 
@@ -289,7 +289,7 @@ describe("LogRouter", () => {
     expect(router.ranges()[0]!.range).toBe(1_000)
   })
 
-  it("a transport halved below another is picked again once REGROW_MS has passed, and is doubled back to its starting range over successive intervals", async () => {
+  it("a transport halved below another is picked again once RANGE_DOUBLE_MS has passed, and is doubled back to its starting range over successive intervals", async () => {
     const clock = fakeClock()
     let limit = 62n
     const a = transport("a", 1_000, (f, t) => t - f + 1n > limit)
@@ -301,7 +301,7 @@ describe("LogRouter", () => {
     const sizes: bigint[] = []
     const ranges: number[] = []
     for (let i = 0; i < 5; i++) {
-      clock.t += REGROW_MS
+      clock.t += RANGE_DOUBLE_MS
       const before = a.calls.length
       await router.getLogs(1n, FAR, NO_FILTER)
       const call = a.calls[before]
@@ -328,7 +328,7 @@ describe("LogRouter", () => {
     expect(router.ranges()[0]!.range).toBe(7)
     // Each interval doubles the cut range and the next failure cuts it again.
     for (let i = 1; i <= 3; i++) {
-      clock.t += REGROW_MS
+      clock.t += RANGE_DOUBLE_MS
       const cut = router.ranges()[0]!.range
       const before = a.calls.length
       await router.getLogs(1n, FAR, NO_FILTER)
@@ -351,24 +351,39 @@ describe("LogRouter", () => {
     await router.getLogs(1n, FAR, NO_FILTER) // a is cut to 500
     expect(router.ranges()[0]!.range).toBe(500)
     down = true
-    clock.t = REGROW_MS - 1
+    clock.t = RANGE_DOUBLE_MS - 1
     await router.getLogs(1n, FAR, NO_FILTER) // a drops its connection and is suspended for 60 s
     expect(router.ranges()[0]).toEqual({ name: "a", range: 500, healthy: false })
     const calls = a.calls.length
-    clock.t = REGROW_MS + 1_000
+    clock.t = RANGE_DOUBLE_MS + 1_000
     await router.getLogs(1n, FAR, NO_FILTER)
     expect(a.calls.length).toBe(calls)
     expect(router.ranges()[0]).toEqual({ name: "a", range: 1_000, healthy: false })
   })
 
-  it("less than REGROW_MS after a cut the range stays where it is", async () => {
+  it("logs a connection error as a suspension with its duration", async () => {
+    const logs: [string, string, Record<string, unknown> | undefined][] = []
+    const a = transport("a", 1_000, () => {
+      throw new SocketClosedError({ url: "wss://x" })
+    })
+    const b = transport("b", 10)
+    const router = new LogRouter([a, b], fakeClock(), (level, msg, fields) =>
+      logs.push([level, msg, fields]),
+    )
+    await router.getLogs(1n, FAR, NO_FILTER)
+    const line = logs.find(([, msg]) => msg === "RPC connection error; transport suspended")
+    expect(line?.[0]).toBe("warn")
+    expect(line?.[2]).toMatchObject({ transport: "a", suspendedMs: 60_000 })
+  })
+
+  it("less than RANGE_DOUBLE_MS after a cut the range stays where it is", async () => {
     const clock = fakeClock()
     const a = transport("a", 1_000, (_f, _t, call) => call === 1)
     const b = transport("b", 100)
     const router = new LogRouter([a, b], clock, quiet)
     await router.getLogs(1n, FAR, NO_FILTER)
     expect(router.ranges()[0]!.range).toBe(500)
-    clock.t += REGROW_MS - 1
+    clock.t += RANGE_DOUBLE_MS - 1
     for (let i = 0; i < 3; i++) await router.getLogs(1n, FAR, NO_FILTER)
     expect(router.ranges()[0]!.range).toBe(500)
     clock.t += 1

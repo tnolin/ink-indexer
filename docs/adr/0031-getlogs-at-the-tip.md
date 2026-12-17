@@ -16,9 +16,9 @@ A failed `eth_getLogs` is treated as "not there yet" when both hold:
 - the error is a tip refusal (`isTipRefusal`): an RPC error response that is not a transport failure (an InvalidParams error), or an HTTP 5xx response (a 500). A dead connection, a timeout and a rate limit, including HTTP 429, are not tip refusals.
 - the span's first block is less than 5 blocks below the transport's own reported head, so the whole span lies at its tip.
 
-Such a failure changes no state: the range is not halved, the failure counters and benching are untouched, the failure does not count toward the "getLogs failed repeatedly" error, and it is logged at debug. The router tries the next transport for the same span. If none serves it, the router waits (the existing 1 s to 30 s backoff) and asks again from the same block. It never returns a span it did not read, so the cursor cannot pass those blocks.
+Such a failure changes no state: the range is not halved, the failure counters and suspension are untouched, the failure does not count toward the "getLogs failed repeatedly" error, and it is logged at debug. The router tries the next transport for the same span. If none serves it, the router waits (the existing 1 s to 30 s backoff) and asks again from the same block. It never returns a span it did not read, so the cursor cannot pass those blocks.
 
-Every other error behaves as before: halve, warn, bench.
+Every other error behaves as before: halve, warn, suspend.
 
 The case is recognised by position, not by the error text. The router already avoids parsing messages because one provider's are unreliable, and another's wording is not a contract. Position is what the failure has in common whatever an endpoint says. The test uses the span's first block rather than its end so that a large span that ends at the head and is refused for its size is still halved. A 5xx is accepted only at the tip: below it, a 5xx still halves, warns and counts. Excluding connection failures, timeouts and rate limits keeps them on their own paths at the tip.
 
