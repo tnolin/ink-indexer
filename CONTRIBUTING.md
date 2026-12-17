@@ -12,9 +12,19 @@ Outside pull requests open once our contributor license agreement (CLA) is in pl
 
 - Write the failing test first.
 - Conventional commit messages: `feat:`, `fix:`, `docs:`, `test:`, `chore:`, `ci:`, `refactor:`.
-- Write commit messages, PR descriptions, comments and docs for outside readers: say what changed and why. Comments explain why non-obvious code works as it does, not how it came to be written.
 - CI (lint, typecheck, tests, secret scan) must pass before merge.
 - Never commit secrets or `.env` files. `.env.example` lists every variable with an empty value.
 - Record significant technical decisions as a dated ADR in `docs/adr/`.
 - A release moves the `CHANGELOG.md` entries under Unreleased to a heading for its version, `## [indexer-vX.Y.Z] - YYYY-MM-DD`, before the tag is created.
 - Minor versions (0.x.0) get a GitHub Release with highlights; patch versions are tagged and listed in the CHANGELOG.
+
+## Writing style
+
+- Write for outside developers. Use plain technical wording: name the exact thing and what it does.
+- No metaphors or figures of speech (a check "reports", not "catches"; a range is "doubled", not "regrown"; an endpoint is "suspended", not "benched").
+- No first person in docs or comments; say "MAKO", "the indexer" or "the source".
+- Comments explain why the code works as it does. Do not restate what the code says, and do not record how a change came about.
+- Commit messages and PR titles are short and conventional: `type(scope): what changed`, under about 60 characters.
+- CHANGELOG entries say what changed for someone using the project, one change per line, in plain words.
+- Docs state what the project does, not what it is not or how it compares.
+- Prefer a list or a table to a paragraph longer than about five sentences.

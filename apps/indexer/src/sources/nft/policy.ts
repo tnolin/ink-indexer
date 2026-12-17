@@ -118,15 +118,15 @@ export const VERDICT_RECHECK_S = 3600
 
 /** How often the stats tiers are assigned again. */
 export const TIER_EVERY_MS = 10 * MINUTE_MS
-/** A collection with a mint this recent is hot. */
+/** A collection with a mint this recent is in the 20-minute tier. */
 export const HOT_MINT_S = 600
 /** Sales are counted over this long (7 days) to rank collections. */
 export const RANK_WINDOW_S = 7 * 86400
-/** The hot tier: this many of the most-sold tracked collections, plus those minting now. */
+/** The 20-minute tier: this many of the most-sold tracked collections, plus those minting now. */
 export const HOT_TOP = 30
-/** The warm tier: the next this many of the tracked collections. */
+/** The 2-hour tier: the next this many of the tracked collections. */
 export const WARM_SIZE = 70
-/** A collection with a sale or a listing this recent (30 days) and no other tier is cold. */
+/** A collection with a sale or a listing this recent (30 days) and no other tier is in the 12-hour tier. */
 export const COLD_WINDOW_S = 30 * 86400
 // shortcut: times in the NFT tables are derived from block numbers, one block a second (from a
 // collection's first mint, or from the chain cursor for "now"), because those tables store blocks,
@@ -135,7 +135,7 @@ export const COLD_WINDOW_S = 30 * 86400
 export const BLOCK_S = 1
 /** Seconds between two stats polls of a collection, by tier. */
 export const STATS_INTERVAL_S = { hot: 1200, warm: 7200, cold: 43200 } as const
-/** How long the listed count of a collection stays fresh, by tier; cold collections are not counted. */
+/** How long the listed count of a collection stays fresh, by tier; collections in the 12-hour tier are not counted. */
 export const LISTED_INTERVAL_S = { hot: 3600, warm: 6 * 3600 } as const
 /** Listing pages read for a listed count. */
 export const LISTED_PAGES = 3

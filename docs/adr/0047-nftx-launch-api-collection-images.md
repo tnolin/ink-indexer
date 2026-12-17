@@ -6,7 +6,7 @@ Status: Accepted
 
 ## Context
 
-A collection made by NFTX's launchpad has no NFTs until its auction ends and bidders claim, and its `contractURI()` and `baseURI()` are empty, so neither the chain nor OpenSea has an image for it while the auction runs. The auction announcements are built from the `nft.collection` event, whose `imageUrl` was filled only from OpenSea's collection page, so these cards went out without an image.
+A collection made by NFTX's launchpad has no NFTs until its auction ends and bidders claim, and its `contractURI()` and `baseURI()` are empty, so neither the chain nor OpenSea has an image for it while the auction runs. The auction announcements are built from the `nft.collection` event, whose `imageUrl` was filled only from OpenSea's collection page, so these events had no image.
 
 NFTX's launch page reads a public API, `GET https://api.nftx.io/v1/57073/launches?collection=<address>`. Each record carries the launch's collection address and a `profile` with `avatarUrl` and `bannerUrl`, served from `https://api.nftx.io/v1/media/ipfs/<cid>`. A collection with no launch gives an empty list, and a launch id the API does not know gives a 404 `LAUNCH_NOT_FOUND`. The profile can be filled in after the launch is created.
 
@@ -22,6 +22,6 @@ NFTX's launch page reads a public API, `GET https://api.nftx.io/v1/57073/launche
 
 ## Consequences
 
-- Launchpad auction cards carry an image from the first announcement the avatar exists for, instead of waiting for OpenSea.
+- Launchpad auction events carry an image from the first one, instead of waiting for OpenSea.
 - The image link is a URL on NFTX's API host. A consumer that downloads it depends on that host.
 - A launch with no avatar at all is asked about every 2 hours until its auction ends.

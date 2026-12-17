@@ -46,7 +46,7 @@ export type StoredAuction = {
   collection: Address | null
   kept: boolean
   keptBlock: bigint | null
-  /** Linked by hand; a rollback does not unkeep it. */
+  /** Linked by hand; a rollback does not clear its kept flag. */
   manual: boolean
   tokensReceivedBlock: bigint | null
   createdEmittedBlock: bigint | null

@@ -652,7 +652,7 @@ export function createVerdictJob(deps: VerdictDeps): Job {
     async run(contract) {
       // Clear the mark first, so a writer that marks the row again while this run reads it is not
       // lost. A run that fails backs off instead of marking the row again: a dirty row sorts first
-      // and would retry every tick, starving the others.
+      // and would retry every tick, which would delay every other row.
       const claimed = await sql`
         update indexer.nft_collections set verdict_dirty = false where contract = ${contract}
         returning 1`

@@ -173,7 +173,7 @@ async function addMint(contract: string, ageS: number) {
 }
 
 describe("tiers", () => {
-  it("minting collection is hot; 31st by sales is warm; filtered with a sale in 30 days is cold; idle is untiered", async () => {
+  it("a minting collection is in the 20-minute tier; the 31st by sales is in the 2-hour tier; a filtered one with a sale in 30 days is in the 12-hour tier; an idle one has no tier", async () => {
     // 31 collections with 40, 39, ... 10 sales in the last 7 days.
     const sellers = Array.from({ length: 31 }, (_, i) => addr(0x100 + i))
     for (const [i, c] of sellers.entries()) {
@@ -183,7 +183,7 @@ describe("tiers", () => {
     const minting = addr(0x200)
     await addCollection(minting, { verdict: "real" })
     await addMint(minting, 60)
-    // Filtered is never hot or warm, however much it sells or mints.
+    // Filtered is never in the 20-minute or 2-hour tier, however much it sells or mints.
     const filteredQuiet = addr(0x201)
     await addCollection(filteredQuiet, { verdict: "filtered" })
     await addSales(filteredQuiet, 1, (10 * DAY) / SEC)
@@ -199,7 +199,7 @@ describe("tiers", () => {
     const noSlug = addr(0x204)
     await addCollection(noSlug, { slug: null })
     await addMint(noSlug, 30)
-    // Listed within 30 days but not sold: tracked, so warm.
+    // Listed within 30 days but not sold: tracked, so in the 2-hour tier.
     const listed = addr(0x205)
     await addCollection(listed, { last_listing_at: new Date(T0 - 5 * DAY) })
 
@@ -235,7 +235,7 @@ describe("tiers", () => {
     expect(b.next_stats_at).toBeNull()
   })
 
-  it("the hot and warm tiers are cut at 30 and 70, the rest of the tracked set is cold", () => {
+  it("the 20-minute and 2-hour tiers are cut at 30 and 70, the rest of the tracked set is in the 12-hour tier", () => {
     const rows: TierCandidate[] = Array.from({ length: 120 }, (_, i) => ({
       contract: addr(i + 1),
       filtered: false,
@@ -298,7 +298,7 @@ describe("stats job", () => {
         listedCapped: false,
       },
     ])
-    // Cold: the next poll is in 12 hours, and it is not due before.
+    // The 12-hour tier: the next poll is in 12 hours, and it is not due before.
     const row = await rowOf(A)
     expect(row.next_stats_at.getTime()).toBe(T0 + 12 * HOUR)
     expect(row.stats_n).toBe(1)
@@ -602,7 +602,7 @@ describe("listed count", () => {
     expect(b).toMatchObject({ contract: B, listedCount: 300, listedCapped: false })
   })
 
-  it("hot collections are counted hourly, warm every 6 hours, cold never", async () => {
+  it("collections in the 20-minute tier are counted hourly, those in the 2-hour tier every 6 hours, those in the 12-hour tier never", async () => {
     const [hot, warm, cold] = [addr(0xc1), addr(0xc2), addr(0xc3)]
     const routes: Parameters<typeof fakeFetch>[0] = {}
     for (const c of [hot, warm, cold]) {
@@ -620,7 +620,7 @@ describe("listed count", () => {
     const counts = () => [hot, warm, cold].map((c) => callsTo(s.fetch, listedPath(c)))
     const events = async (c: string) => (await statsEvents()).filter((e) => e.contract === c)
 
-    // Every 20 minutes for 12 hours; the cold one is also polled, at its tier's own interval.
+    // Every 20 minutes for 12 hours; the 12-hour-tier one is also polled, at its tier's own interval.
     for (let i = 0; i <= 36; i++) {
       clock = T0 + i * 20 * MIN
       for (const c of [hot, warm, cold]) {
@@ -632,7 +632,7 @@ describe("listed count", () => {
       if (i === 2) expect(counts()).toEqual([1, 1, 0])
       if (i === 3) expect(counts()).toEqual([2, 1, 0])
     }
-    // Over 12 hours (37 looks): hot at 0, 1 h, ... 12 h; warm at 0, 6 h, 12 h.
+    // Over 12 hours (37 looks): the 20-minute tier is counted at 0, 1 h, ... 12 h; the 2-hour tier at 0, 6 h, 12 h.
     expect(counts()).toEqual([13, 3, 0])
     expect((await events(hot)).filter((e) => e.listedCount === 5)).toHaveLength(13)
     expect((await events(warm)).filter((e) => e.listedCount === 5)).toHaveLength(3)

@@ -27,13 +27,13 @@ ADR 0006 chose OpenSea API v2 and the Stream API for Ink NFTs. Chain logs say wh
 | Creator accounts | At discovery, and again once an account is over 7 days old | The owner's account: username and verified flag |
 
 **Stats tiers.**
-- Hot, every 20 minutes: collections minting now, and the 30 with the most on-chain sales in 7 days.
-- Warm, every 2 hours: the next 70 tracked collections.
-- Cold, every 12 hours: any other collection with a slug and a sale or listing in 30 days.
+- The 20-minute tier: collections minting now, and the 30 with the most on-chain sales in 7 days.
+- The 2-hour tier: the next 70 tracked collections.
+- The 12-hour tier: any other collection with a slug and a sale or listing in 30 days.
 - A listing that passes the filter while its collection's floor is more than 10 minutes old asks for one refresh (at most one per collection per 10 minutes) and waits up to 10 seconds for it (ADR 0028).
 - An `nft.stats` event is written when the floor, owners, volume, sales or listed count changes.
 
-**Listed counts.** The number of active listings is counted from the best-listings pages, 100 per page, up to 3 pages. A count that goes past 300 is reported as 300 with `listedCapped` true. Hot collections are counted hourly, warm ones every 6 hours, and a sold-out collection once.
+**Listed counts.** The number of active listings is counted from the best-listings pages, 100 per page, up to 3 pages. A count that goes past 300 is reported as 300 with `listedCapped` true. Collections in the 20-minute tier are counted hourly, those in the 2-hour tier every 6 hours, and a sold-out collection once.
 
 **Stream shards.**
 - A Stream connection accepts exactly 50 collection topics. Measured on 2026-10-17: joins 51 and up get an error reply, and a join of 50 plus 1 at once accepts 50 and refuses 1. One key held 10 parallel connections of 50 topics each; the ceiling beyond 10 is unknown.

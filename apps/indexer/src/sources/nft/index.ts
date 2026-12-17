@@ -445,7 +445,7 @@ export async function processLogs(
     hashes,
   })
   events.push(...chimera.events)
-  // A sale carries the collection's latest known floor (a read of our own stats, no network).
+  // A sale carries the collection's latest known floor (read from the stored stats, no network call).
   // shortcut: this is the floor when the sale is processed, not when it happened, so a replay of old
   // sales stamps today's floor on them. Read the newest row at or before the sale's time to fix it.
   const floors = await latestFloors(
@@ -453,7 +453,7 @@ export async function processLogs(
     [...new Set(saleLogs.flatMap((x) => x.sales.map((r) => r.contract)))],
     deps.combineNftx?.() === true,
   )
-  // And the item's name, image and rank, from what the listings cached (no network; a sale never
+  // The item's name, image and rank come from what the listings cached (no network; a sale never
   // fetches a rank). The same shortcut applies: the cache as it stands when the sale is processed.
   const soldItems = [
     ...new Map(

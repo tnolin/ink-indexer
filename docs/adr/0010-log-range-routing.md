@@ -3,11 +3,11 @@
 Date: 2026-10-08
 Status: Accepted. Amended by ADR 0014.
 
-Amended by ADR 0014: reads other than `eth_getLogs` now go over HTTP through a fallback ranked by recent success and latency, so "All other calls keep that order" and "keeps dRPC first for everything else" no longer hold. Log routing by range, as described here, stays.
+Amended by ADR 0014: reads other than `eth_getLogs` now go over HTTP through a fallback ranked by recent success and latency, so "All other calls keep that order" and "keeps the primary endpoint first for everything else" no longer hold. Log routing by range, as described here, stays.
 
 ## Context
 
-ADR 0003 orders the RPC providers dRPC, then Ink's public QuickNode and Gelato endpoints. Their `eth_getLogs` block-range caps differ widely. Measured on 2026-10-08: dRPC's free plan about 100 blocks, QuickNode 10,000, Gelato 1,000. dRPC's error messages misreport its limit and include transient internal errors.
+ADR 0003 orders the RPC providers: a primary endpoint, then Ink's two public endpoints. Their `eth_getLogs` block-range caps differ widely. Measured on 2026-10-08: about 100 blocks for the primary endpoint's free plan, 10,000 for one public endpoint and 1,000 for the other. The primary endpoint's error messages misreport its limit and include transient internal errors.
 
 ## Decision
 
@@ -20,6 +20,6 @@ ADR 0003 orders the RPC providers dRPC, then Ink's public QuickNode and Gelato e
 
 ## Consequences
 
-- Backfill runs at the widest range any provider allows, and live indexing keeps dRPC first for everything else.
+- Backfill runs at the widest range any provider allows, and live indexing keeps the primary endpoint first for everything else.
 - A provider upgrade means updating its seed.
 - The cursor only advances over spans that were fetched successfully.

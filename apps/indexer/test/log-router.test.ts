@@ -278,7 +278,7 @@ describe("LogRouter", () => {
     })
   })
 
-  it("doubles back after 20 consecutive successes, never past the seed", async () => {
+  it("doubles a cut range after 20 consecutive successes, never past its starting range", async () => {
     const gel = transport("gel", 1_000, (_f, _t, call) => call === 1)
     const router = new LogRouter([gel], fakeClock(), quiet)
     await router.getLogs(1n, FAR, NO_FILTER)
@@ -289,7 +289,7 @@ describe("LogRouter", () => {
     expect(router.ranges()[0]!.range).toBe(1_000)
   })
 
-  it("a transport halved below another is picked again once REGROW_MS has passed, and grows back to its seed over successive intervals", async () => {
+  it("a transport halved below another is picked again once REGROW_MS has passed, and is doubled back to its starting range over successive intervals", async () => {
     const clock = fakeClock()
     let limit = 62n
     const a = transport("a", 1_000, (f, t) => t - f + 1n > limit)
@@ -312,7 +312,7 @@ describe("LogRouter", () => {
     expect(ranges).toEqual([124, 248, 496, 992, 1_000])
   })
 
-  it("a transport that keeps failing keeps being cut: regrowth never takes it above its seed and does not lift its bench", async () => {
+  it("a transport that keeps failing keeps being cut: the next doubling never takes it above its starting range and does not lift its suspension", async () => {
     const clock = fakeClock()
     const a = transport("a", 1_000, () => true)
     const b = transport("b", 10)
@@ -339,7 +339,7 @@ describe("LogRouter", () => {
     }
   })
 
-  it("a benched transport regrows its range but stays benched until its bench ends", async () => {
+  it("a suspended transport has its range doubled but stays suspended until its suspension ends", async () => {
     const clock = fakeClock()
     let down = false
     const a = transport("a", 1_000, (f, t) => {
@@ -352,7 +352,7 @@ describe("LogRouter", () => {
     expect(router.ranges()[0]!.range).toBe(500)
     down = true
     clock.t = REGROW_MS - 1
-    await router.getLogs(1n, FAR, NO_FILTER) // a drops its connection and is benched for 60 s
+    await router.getLogs(1n, FAR, NO_FILTER) // a drops its connection and is suspended for 60 s
     expect(router.ranges()[0]).toEqual({ name: "a", range: 500, healthy: false })
     const calls = a.calls.length
     clock.t = REGROW_MS + 1_000
@@ -376,7 +376,7 @@ describe("LogRouter", () => {
     expect(router.ranges()[0]!.range).toBe(1_000)
   })
 
-  it("benches a transport for 60 s after it fails at range 1", async () => {
+  it("suspends a transport for 60 s after it fails at range 1", async () => {
     const clock = fakeClock()
     const a = transport("a", 1, (_f, _t, call) => call === 1)
     const b = transport("b", 1)
@@ -390,7 +390,7 @@ describe("LogRouter", () => {
     expect(a.calls.length).toBe(2)
   })
 
-  it("benches a transport after 5 consecutive failures", async () => {
+  it("suspends a transport after 5 consecutive failures", async () => {
     const a = transport("a", 10_000, () => true)
     const b = transport("b", 100)
     const router = new LogRouter([a, b], fakeClock(), quiet)
@@ -399,7 +399,7 @@ describe("LogRouter", () => {
     expect(router.ranges()[0]).toMatchObject({ healthy: false })
   })
 
-  it("backs off when every transport is benched, then retries the same span", async () => {
+  it("backs off when every transport is suspended, then retries the same span", async () => {
     const clock = fakeClock()
     const a = transport("a", 1, (_f, _t, call) => call === 1)
     const router = new LogRouter([a], clock, quiet)
@@ -484,7 +484,7 @@ describe("socket errors", () => {
     expect(isSocketError(exec(new SocketClosedError({ url: "wss://x" })))).toBe(true)
   })
 
-  it("logs a socket error, benches that transport at once and leaves the others alone", async () => {
+  it("logs a socket error, suspends that transport at once and leaves the others alone", async () => {
     const logged: [string, string, Record<string, unknown> | undefined][] = []
     const gel = transport("ws-gel.inkonchain.com", 10_000)
     gel.getLogs = async () => {
@@ -503,7 +503,7 @@ describe("socket errors", () => {
     expect(String(logged[0]![2]!.error)).toMatch(/WebSocketRequestError/)
   })
 
-  it("benches a transport whose block-number read fails on the socket", async () => {
+  it("suspends a transport whose block-number read fails on the socket", async () => {
     const gel = transport("gel", 10_000)
     gel.getBlockNumber = async () => {
       throw pingError()
@@ -515,7 +515,7 @@ describe("socket errors", () => {
     expect(router.ranges()[1]!.healthy).toBe(true)
   })
 
-  it("keeps waiting, without throwing, while every transport is benched", async () => {
+  it("keeps waiting, without throwing, while every transport is suspended", async () => {
     const clock = fakeClock()
     const gel = transport("gel", 1_000)
     let broken = true
@@ -573,7 +573,7 @@ describe("http failures", () => {
     expect(isConnectionError(new Error("boom"))).toBe(false)
   })
 
-  it("benches at once without halving the range on a fetch-level failure", async () => {
+  it("suspends at once without halving the range on a fetch-level failure", async () => {
     const qn = transport("qn", 10_000)
     qn.getLogs = async () => {
       throw fetchFailure()
@@ -585,7 +585,7 @@ describe("http failures", () => {
     expect(router.ranges()[1]!.healthy).toBe(true)
   })
 
-  it("halves the range on an HTTP status error and benches only after the usual count", async () => {
+  it("halves the range on an HTTP status error and suspends only after the usual count", async () => {
     const qn = transport("qn", 10_000)
     qn.getLogs = async () => {
       throw status(503)
@@ -596,7 +596,7 @@ describe("http failures", () => {
     expect(router.ranges()[0]).toEqual({ name: "qn", range: 625, healthy: true })
   })
 
-  it("keeps logging the repeated-failure error at range 1, where every failure benches", async () => {
+  it("keeps logging the repeated-failure error at range 1, where every failure suspends", async () => {
     const logged: [string, string, Record<string, unknown> | undefined][] = []
     const t = transport("qn", 1, (_f, _t, call) => call <= 6)
     const router = new LogRouter([t], fakeClock(), (l, m, f) => logged.push([l, m, f]))
@@ -627,7 +627,7 @@ describe("LogRouter.heads", () => {
     expect(await router.heads(0n)).toEqual([{ name: "b", head: 90n }])
   })
 
-  it("skips a benched transport without reading it", async () => {
+  it("skips a suspended transport without reading it", async () => {
     const a = transport("a", 10_000, undefined, 40n)
     const b = transport("b", 1_000, undefined, 90n)
     a.getLogs = async () => {

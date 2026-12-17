@@ -11,7 +11,13 @@ NFTX turns an NFT collection into a fungible floor token and a Uniswap v4 pool. 
 
 **A `nftx` source reads the NFTX contracts.** One address-bound filter covers the Locker, both Zaps, the royalty gate, the Listings contract and the hook. A log is accepted only from the contract that emits its kind, so a look-alike log from any other address is dropped. The platform and backfill name is `nftx`, and it is part of the default `INDEXER_SOURCES`.
 
-**Collections and pools.** `CollectionCreated` stores the collection, its floor token and its name, and gives the collection a snapshot before any mint is indexed. `CollectionInitialized` stores the pool key, which side flETH is on and how many NFTs were seeded, writes an `nft_launches` row and emits `nft.launch` with `launchpad: "nftx"`. An opening whose pool has a hook other than the NFTX hook, or no flETH side, writes nothing and logs one warning, so a later opening of the real pool still stands. NFTX pools are not registered in the shared `PoolRegistry`: their prices come from the hook's `PoolStateUpdated` logs, and the `v4` source does not index their swaps. Launches are keyed by collection and launchpad, so a collection can have a Chimera launch and an NFTX launch; rolling either back restores the other.
+**Collections and pools.**
+
+- `CollectionCreated` stores the collection, its floor token and its name, and gives the collection a snapshot before any mint is indexed.
+- `CollectionInitialized` stores the pool key, which side flETH is on and how many NFTs were seeded, writes an `nft_launches` row and emits `nft.launch` with `launchpad: "nftx"`.
+- An opening whose pool has a hook other than the NFTX hook, or no flETH side, writes nothing and logs one warning, so a later opening of the real pool still stands.
+- NFTX pools are not registered in the shared `PoolRegistry`: their prices come from the hook's `PoolStateUpdated` logs, and the `v4` source does not index their swaps.
+- Launches are keyed by collection and launchpad, so a collection can have a Chimera launch and an NFTX launch. Rolling either back restores the other.
 
 **Pool prices.** Each `PoolStateUpdated` writes one `nftx_prices` row. The price is wei per NFT, `10^18 · 2^192 / sqrtPriceX96²` when the pool pairs the floor token with flETH as currency0 and the inverse otherwise, rounded down; a price that is not defined is stored as null. Logs after `CollectionSunset` add nothing.
 

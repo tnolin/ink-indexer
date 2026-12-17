@@ -81,5 +81,5 @@ export const HOOKIT_TOPICS = {
   graduated: "0xf9484756d6ba7813b42c469578b978794bd590882fff73780235943811c429a2",
 } as const
 
-/** topic0 filter for one eth_getLogs call covering every Hookit event we read. */
+/** topic0 filter for one eth_getLogs call covering every Hookit event the source reads. */
 export const HOOKIT_LOG_TOPICS: Hex[] = Object.values(HOOKIT_TOPICS)

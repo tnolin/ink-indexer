@@ -11,7 +11,17 @@
 ## Conventions
 
 - `shortcut:` comments mark deliberate simplifications. Each names its limit and the upgrade path. Search for `shortcut:` before scaling a part of the system.
-- Write commit messages, PR descriptions, comments and docs for outside readers: say what changed and why. Comments explain why non-obvious code works as it does, not how it came to be written.
+
+## Writing style
+
+- Write for outside developers. Use plain technical wording: name the exact thing and what it does.
+- No metaphors or figures of speech (a check "reports", not "catches"; a range is "doubled", not "regrown"; an endpoint is "suspended", not "benched").
+- No first person in docs or comments; say "MAKO", "the indexer" or "the source".
+- Comments explain why the code works as it does. Do not restate what the code says, and do not record how a change came about.
+- Commit messages and PR titles are short and conventional: `type(scope): what changed`, under about 60 characters.
+- CHANGELOG entries say what changed for someone using the project, one change per line, in plain words.
+- Docs state what the project does, not what it is not or how it compares.
+- Prefer a list or a table to a paragraph longer than about five sentences.
 
 ## Commands
 

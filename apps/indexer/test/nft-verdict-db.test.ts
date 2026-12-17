@@ -347,7 +347,7 @@ describe("the verdict job", () => {
     await sql`update indexer.nft_collections set max_supply = null where contract = ${BURST}`
     await s.scheduler.tick()
     expect(reports).toHaveLength(1)
-    // Not dirty, so it does not sort first and starve the other rows; due again after the back-off.
+    // Not dirty, so it does not sort first and delay every other row; due again after the back-off.
     expect(await rowOf(BURST)).toMatchObject({
       verdict_dirty: false,
       next_verdict_at: new Date(T0 + 40 * MIN + 5 * MIN),

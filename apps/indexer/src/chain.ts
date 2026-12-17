@@ -42,7 +42,7 @@ export type Chain = {
   getBlockNumber(): Promise<bigint>
   /**
    * Each healthy endpoint's own eth_blockNumber, for a tick whose head is not above the cursor.
-   * An endpoint that is benched or does not answer is left out; none answering gives an empty list.
+   * An endpoint that is suspended or does not answer is left out; none answering gives an empty list.
    * A cached answer below `from` is read again.
    */
   getTransportHeads(from: bigint): Promise<{ name: string; head: bigint }[]>
