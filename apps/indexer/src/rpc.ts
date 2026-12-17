@@ -100,9 +100,9 @@ const SIZE_REFUSAL =
   /(too many|exceeds?|maximum|limit)\b.*\b(topics?|addresses|address list|filter)|\b(topics?|addresses|filter)\b.*\b(too many|exceeds?|maximum|limit)|payload too large|request entity too large|body size/i
 const GROW_AFTER = 20
 /** A cut range is doubled, up to its starting size, once this long has passed since its last cut, so a transport that was halved while the endpoint was struggling is not held down by a long run of successes alone. */
-export const REGROW_MS = 120_000
-const BENCH_AFTER = 5
-const BENCH_MS = 60_000
+export const RANGE_DOUBLE_MS = 120_000
+const SUSPEND_AFTER = 5
+const SUSPEND_MS = 60_000
 const MAX_WAIT_MS = 30_000
 const HEAD_TTL_MS = 1_000
 /**
@@ -122,8 +122,8 @@ type TransportState = {
   failures: number
   /** Failures in a row, not reset by suspension; drives the error-level log. */
   consecutive: number
-  benchedUntil: number
-  /** When the range was last halved or doubled; the next doubling is `REGROW_MS` after it. */
+  suspendedUntil: number
+  /** When the range was last halved or doubled; the next doubling is `RANGE_DOUBLE_MS` after it. */
   cutAt: number
   head: bigint
   headAt: number
@@ -203,7 +203,7 @@ export class LogRouter {
   private listLimit = LIST_SEED
   private listSuccesses = 0
   /** Whether the limit may grow back: only when a message named the size, since a guess could make it fight the block range. */
-  private listRegrows = false
+  private doubleListLimit = false
 
   constructor(
     transports: LogTransport[],
@@ -216,7 +216,7 @@ export class LogRouter {
       successes: 0,
       failures: 0,
       consecutive: 0,
-      benchedUntil: 0,
+      suspendedUntil: 0,
       cutAt: Number.NEGATIVE_INFINITY,
       head: 0n,
       headAt: Number.NEGATIVE_INFINITY,
@@ -228,7 +228,7 @@ export class LogRouter {
     return this.states.map((s) => ({
       name: s.t.name,
       range: s.range,
-      healthy: s.benchedUntil <= now,
+      healthy: s.suspendedUntil <= now,
     }))
   }
 
@@ -266,7 +266,11 @@ export class LogRouter {
                 : 1,
           )
         }
-        if (this.listRegrows && this.listLimit < LIST_SEED && ++this.listSuccesses >= GROW_AFTER) {
+        if (
+          this.doubleListLimit &&
+          this.listLimit < LIST_SEED &&
+          ++this.listSuccesses >= GROW_AFTER
+        ) {
           this.listSuccesses = 0
           this.listLimit = Math.min(LIST_SEED, this.listLimit * 2)
         }
@@ -285,7 +289,7 @@ export class LogRouter {
   ): Promise<{ logs: ChainLog[]; toBlock: bigint }> {
     let wait = 1_000
     let tipRefusals = 0
-    // The last transport whose consecutive failures reached BENCH_AFTER. Whether that is an error
+    // The last transport whose consecutive failures reached SUSPEND_AFTER. Whether that is an error
     // depends on the span: another transport may still answer it.
     let repeated: Record<string, unknown> | undefined
     const flush = (level: "warn" | "error") => {
@@ -294,7 +298,7 @@ export class LogRouter {
     }
     for (;;) {
       const now = this.clock.now()
-      this.regrow(now)
+      this.doubleRanges(now)
       let failed = false
       for (const s of this.healthyByRange(now)) {
         try {
@@ -334,10 +338,10 @@ export class LogRouter {
             // The connection to the endpoint is down: skip it for a while. The range says nothing about this.
             s.successes = 0
             s.failures = 0
-            s.benchedUntil = now + BENCH_MS
-            this.logger("warn", "RPC connection error; transport benched", {
+            s.suspendedUntil = now + SUSPEND_MS
+            this.logger("warn", "RPC connection error; transport suspended", {
               transport: s.t.name,
-              benchedMs: BENCH_MS,
+              suspendedMs: SUSPEND_MS,
               error: String(err),
             })
           } else {
@@ -349,7 +353,7 @@ export class LogRouter {
             if (listLength > 1 && !isRateLimit(err) && (named || s.range === 1)) {
               this.listLimit = Math.max(1, Math.floor(listLength / 2))
               this.listSuccesses = 0
-              this.listRegrows = named
+              this.doubleListLimit = named
               this.logger("warn", "getLogs refused a long filter list; sending shorter ones", {
                 transport: s.t.name,
                 listLimit: this.listLimit,
@@ -362,8 +366,8 @@ export class LogRouter {
             s.successes = 0
             s.range = Math.max(1, Math.floor(s.range / 2))
             s.cutAt = now
-            if (wasMin || ++s.failures >= BENCH_AFTER) {
-              s.benchedUntil = now + BENCH_MS
+            if (wasMin || ++s.failures >= SUSPEND_AFTER) {
+              s.suspendedUntil = now + SUSPEND_MS
               s.failures = 0
             }
             this.logger("warn", "getLogs failed", {
@@ -373,7 +377,7 @@ export class LogRouter {
               error: String(err),
             })
           }
-          if (consecutive >= BENCH_AFTER)
+          if (consecutive >= SUSPEND_AFTER)
             repeated = { transport: s.t.name, failures: consecutive, error: String(err) }
           failed = true
           break
@@ -395,7 +399,7 @@ export class LogRouter {
     const now = this.clock.now()
     const read = await Promise.all(
       this.states
-        .filter((s) => s.benchedUntil <= now)
+        .filter((s) => s.suspendedUntil <= now)
         .map((s) =>
           this.headOf(s, from, now).then(
             (head) => ({ name: s.t.name, head }),
@@ -407,13 +411,13 @@ export class LogRouter {
   }
 
   /**
-   * Doubles the range of every transport that was cut and has not been cut or doubled for `REGROW_MS`,
+   * Doubles the range of every transport that was cut and has not been cut or doubled for `RANGE_DOUBLE_MS`,
    * up to its starting size. A suspended transport is doubled too; its suspension is not touched. A
    * transport that fails again at the larger range is cut again.
    */
-  private regrow(now: number): void {
+  private doubleRanges(now: number): void {
     for (const s of this.states) {
-      if (s.range < s.t.seed && now - s.cutAt >= REGROW_MS) {
+      if (s.range < s.t.seed && now - s.cutAt >= RANGE_DOUBLE_MS) {
         s.range = Math.min(s.t.seed, s.range * 2)
         s.cutAt = now
       }
@@ -422,7 +426,7 @@ export class LogRouter {
 
   /** Healthy transports, largest range first; ties keep priority order. */
   private healthyByRange(now: number): TransportState[] {
-    return this.states.filter((s) => s.benchedUntil <= now).sort((a, b) => b.range - a.range)
+    return this.states.filter((s) => s.suspendedUntil <= now).sort((a, b) => b.range - a.range)
   }
 
   /** The transport's head, cached for a second. A cached head below `from` is refreshed. */

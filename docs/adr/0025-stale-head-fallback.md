@@ -12,7 +12,7 @@ The live tick takes its head from one `eth_blockNumber` call through viem's fall
 When the head a tick gets is not above the cursor, the tick reads `eth_blockNumber` from every configured endpoint and uses the highest answer as its head.
 
 - The reads are `LogRouter`'s per-endpoint head reads, so they share its one-second cache (ADR 0010). A cached head below the first block to read is read again.
-- An endpoint that is benched, or that fails to answer, is left out. If none answers, the tick keeps the head it had.
+- An endpoint that is suspended, or that fails to answer, is left out. If none answers, the tick keeps the head it had.
 - A head above the cursor is used as it is, with no further calls.
 - When the highest answer is above the head the tick first got, the indexer logs one warning, `stale head from <host>`, naming the endpoint with the lowest head and giving `staleHead` and `highestHead`. It does not log again until the head source has recovered.
 - The first tick afterwards whose head needs no replacing (it is above the cursor, or no endpoint is higher) logs one info line, `head source recovered`.
