@@ -366,14 +366,15 @@ describe("LogRouter", () => {
     const a = transport("a", 1_000, () => {
       throw new SocketClosedError({ url: "wss://x" })
     })
-    const b = transport("b", 10)
-    const router = new LogRouter([a, b], fakeClock(), (level, msg, fields) =>
+    const router = new LogRouter([a, transport("b", 10)], fakeClock(), (level, msg, fields) =>
       logs.push([level, msg, fields]),
     )
     await router.getLogs(1n, FAR, NO_FILTER)
-    const line = logs.find(([, msg]) => msg === "RPC connection error; transport suspended")
-    expect(line?.[0]).toBe("warn")
-    expect(line?.[2]).toMatchObject({ transport: "a", suspendedMs: 60_000 })
+    expect(logs).toContainEqual([
+      "warn",
+      "RPC connection error; transport suspended",
+      expect.objectContaining({ transport: "a", suspendedMs: 60_000 }),
+    ])
   })
 
   it("less than RANGE_DOUBLE_MS after a cut the range stays where it is", async () => {

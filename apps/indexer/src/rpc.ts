@@ -203,7 +203,7 @@ export class LogRouter {
   private listLimit = LIST_SEED
   private listSuccesses = 0
   /** Whether the limit may grow back: only when a message named the size, since a guess could make it fight the block range. */
-  private listDoubles = false
+  private doubleListLimit = false
 
   constructor(
     transports: LogTransport[],
@@ -266,7 +266,11 @@ export class LogRouter {
                 : 1,
           )
         }
-        if (this.listDoubles && this.listLimit < LIST_SEED && ++this.listSuccesses >= GROW_AFTER) {
+        if (
+          this.doubleListLimit &&
+          this.listLimit < LIST_SEED &&
+          ++this.listSuccesses >= GROW_AFTER
+        ) {
           this.listSuccesses = 0
           this.listLimit = Math.min(LIST_SEED, this.listLimit * 2)
         }
@@ -349,7 +353,7 @@ export class LogRouter {
             if (listLength > 1 && !isRateLimit(err) && (named || s.range === 1)) {
               this.listLimit = Math.max(1, Math.floor(listLength / 2))
               this.listSuccesses = 0
-              this.listDoubles = named
+              this.doubleListLimit = named
               this.logger("warn", "getLogs refused a long filter list; sending shorter ones", {
                 transport: s.t.name,
                 listLimit: this.listLimit,
