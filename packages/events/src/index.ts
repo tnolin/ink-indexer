@@ -5,7 +5,13 @@ export type Address = `0x${string}`
 /** Lowercase 0x-prefixed 32-byte hex. */
 export type Hash = `0x${string}`
 
-export type LaunchpadKey = "inkypump" | "inkfun" | "tsunami" | "hookit" | "chimera"
+export type LaunchpadKey =
+  | "inkypump"
+  | "inkfun"
+  | "tsunami"
+  | "hookit"
+  | "chimera"
+  | "sentrylauncher"
 
 export type LaunchpadBase = {
   v: typeof SCHEMA_VERSION

@@ -1,8 +1,8 @@
 import {
   type LaunchMetadataFields,
   launchImage,
+  link,
   MAX_DESCRIPTION,
-  MAX_LINK,
   object,
   textField,
 } from "../metadata"
@@ -14,10 +14,6 @@ const INLINE_PREFIX = "data:application/json;base64,"
 const BASE64 = /^[A-Za-z0-9+/]*={0,2}$/
 // shortcut: recorded documents nest two levels deep; deeper input is refused rather than walked. Raise the bound if a launch records deeper documents.
 const MAX_DEPTH = 8
-const LEADING_CONTROL = new RegExp(`^[${String.fromCharCode(1)}-${String.fromCharCode(32)}]+`)
-const TAB_NEWLINE_CR = /[\t\n\r]/g
-const URI_SCHEME = /^[a-z][a-z0-9+.-]*:/i
-const HTTPS_PREFIX = /^https:/i
 
 /**
  * The JSON inside a `data:application/json;base64,` URI of at most 8,192 characters. Null for any
@@ -48,15 +44,6 @@ function tooDeep(v: unknown): boolean {
     level = next
   }
   return true
-}
-
-/** A link as written, unless it carries a scheme other than `https:`: creators type links freely, but `javascript:` must not reach a button. */
-const link = (v: unknown): string | null => {
-  const s = textField(v, MAX_LINK, false)
-  if (s === null) return null
-  // URL parsers strip leading whitespace and tab, newline and CR anywhere, so the scheme is read the same way.
-  const seen = s.replace(TAB_NEWLINE_CR, "").replace(LEADING_CONTROL, "")
-  return URI_SCHEME.test(seen) && !HTTPS_PREFIX.test(seen) ? null : s
 }
 
 /**

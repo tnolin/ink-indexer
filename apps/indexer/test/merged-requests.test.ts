@@ -27,6 +27,7 @@ import {
   loadHookitFixture,
   loadNftFixture,
   loadNftxFixture,
+  loadSentrylauncherFixture,
   loadTsunamiFixture,
   NFT_FIXTURES,
 } from "../../../packages/sdk/test/fixtures"
@@ -39,6 +40,7 @@ import { inkfunSource } from "../src/sources/inkfun/index"
 import { inkypumpSource } from "../src/sources/inkypump/index"
 import { nftSource } from "../src/sources/nft/index"
 import { PoolRegistry } from "../src/sources/pools"
+import { sentrylauncherSource } from "../src/sources/sentrylauncher/index"
 import { BACKFILL_SOURCES, type BackfillSource } from "../src/sources/source"
 import { tsunamiSource } from "../src/sources/tsunami/index"
 import { v4Source } from "../src/sources/v4/index"
@@ -70,6 +72,7 @@ const FUN_CURVE = "0x00000000000000000000000000000000000000a6" as const
 const HOOKIT_TX = `0x${(0xbad400).toString(16).padStart(64, "0")}` as Hash
 const TSUNAMI_TX = `0x${(0xbad300).toString(16).padStart(64, "0")}` as Hash
 const word = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as Hash
+const SENTRY_TX = word(0xbad400)
 const ADDR_WORD = (a: string) => `0x${"0".repeat(24)}${a.slice(2)}` as Hash
 
 function buildPool(): { logs: ChainLog[]; extra: ChainLog[] } {
@@ -232,9 +235,23 @@ function buildPool(): { logs: ChainLog[]; extra: ChainLog[] } {
       blockHash: word(Number(at(16))),
       transactionHash: HOOKIT_TX,
     }))
-  const logs = [...calls.logs, ...moved, ...extra, ...v4, ...inkfun, ...tsunami, ...hookit].sort(
-    (a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex,
-  )
+  // Sentry: ROTH's recorded launch, moved into the range.
+  const sentrylauncher = loadSentrylauncherFixture("roth").logs.map((l) => ({
+    ...l,
+    blockNumber: at(17),
+    blockHash: word(Number(at(17))),
+    transactionHash: SENTRY_TX,
+  }))
+  const logs = [
+    ...calls.logs,
+    ...moved,
+    ...extra,
+    ...v4,
+    ...inkfun,
+    ...tsunami,
+    ...hookit,
+    ...sentrylauncher,
+  ].sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex)
   return { logs, extra }
 }
 
@@ -290,9 +307,7 @@ class PoolChain implements Chain {
   /** Answers for the block holding the Tsunami transaction only. */
   getBlockSenders = async (n: bigint) => {
     const txs = this.pool.filter(
-      (l) =>
-        l.blockNumber === n &&
-        (l.transactionHash === TSUNAMI_TX || l.transactionHash === HOOKIT_TX),
+      (l) => l.blockNumber === n && [TSUNAMI_TX, HOOKIT_TX, SENTRY_TX].includes(l.transactionHash),
     )
     return txs.length === 0
       ? null
@@ -302,6 +317,7 @@ class PoolChain implements Chain {
           senders: new Map([
             [TSUNAMI_TX, A1 as Address],
             [HOOKIT_TX, A1 as Address],
+            [SENTRY_TX, A1 as Address],
           ]),
           targets: new Map<Hash, Address | null>(),
         }
@@ -358,6 +374,14 @@ function sourcesFor(chain: Chain, sql: Sql) {
     inkfunSource({ sql, chain, pools, logger: quiet, ipfs: { gateway: "https://gw.example" } }),
     tsunamiSource({ sql, chain, pools, logger: quiet, ipfs: { gateway: "https://gw.example" } }),
     hookitSource({ sql, chain, pools, logger: quiet, ipfs: { gateway: "https://gw.example" } }),
+    sentrylauncherSource({
+      sql,
+      chain,
+      pools,
+      logger: quiet,
+      fetch: (async () => Response.json({ data: { tokens: [] } })) as unknown as typeof fetch,
+      sleep: async () => {},
+    }),
     v4Source({ sql, chain, pools, logger: quiet }),
     nftSource({ pools, sql, chain, logger: quiet }),
   ]
@@ -407,7 +431,7 @@ describe("merged eth_getLogs requests, per-filter path against merged path", () 
     expect(rows).toHaveLength(ALL.length)
   })
 
-  it("asks 11 requests before and 6 after when every group is on", async () => {
+  it("asks 13 requests before and 6 after when every group is on", async () => {
     const chain = new PoolChain(pool)
     await readLogs(
       chain,

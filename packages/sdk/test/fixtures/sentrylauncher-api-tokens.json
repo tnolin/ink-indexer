@@ -1,0 +1,22 @@
+{
+    "success": true,
+    "data": {
+        "chain": "ink",
+        "tokens": [
+            {
+                "chain": "ink",
+                "address": "0x9fa192f485c2edbff420e068854b4d476d454fc7",
+                "name": "Kaijin Ika",
+                "symbol": "IKA",
+                "logoUrl": "https://esjrycmiokijtxnbfyox.supabase.co/storage/v1/object/public/web-images/Aa_INK-sentry-logo-updates/ika_logo_full%20(1).png",
+                "socials": {
+                    "website": "kaijinika.ink",
+                    "twitter": "https://x.com/KaijinIka",
+                    "telegram": "https://t.me/kaijinika",
+                    "discord": null
+                }
+            }
+        ],
+        "missingAddresses": []
+    }
+}

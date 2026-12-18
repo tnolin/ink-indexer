@@ -32,8 +32,11 @@ export type IpfsDeps = {
 
 const wait = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 
-/** The response body as text, or null once it passes `MAX_BODY_BYTES`. */
-async function readBounded(res: Response): Promise<string | null> {
+/** The response body as text, or null once it passes `maxBytes`. */
+export async function readBounded(
+  res: Response,
+  maxBytes = MAX_BODY_BYTES,
+): Promise<string | null> {
   if (!res.body) return null
   const reader = res.body.getReader()
   const decoder = new TextDecoder()
@@ -43,7 +46,7 @@ async function readBounded(res: Response): Promise<string | null> {
     const { done, value } = await reader.read()
     if (done) return text + decoder.decode()
     bytes += value.byteLength
-    if (bytes > MAX_BODY_BYTES) {
+    if (bytes > maxBytes) {
       await reader.cancel()
       return null
     }

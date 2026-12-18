@@ -1,4 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
+import type { LaunchpadKey } from "@ink-indexer/events"
 import {
   CALAMARI_POOL_MANAGER,
   type ChainLog,
@@ -39,7 +40,7 @@ export type V4Batch = {
   ath: AthRow[]
   /** Dead balances read or raised in this span, as they stand at its end. */
   dead: DeadRow[]
-  /** Total supplies of Hookit tokens read or lowered by burns in this span, as they stand at its end. */
+  /** Total supplies of Hookit and Sentry tokens read or lowered by burns in this span, as they stand at its end. */
   supply: SupplyRow[]
   blocks: { number: bigint; hash: Hash }[]
 }
@@ -63,8 +64,13 @@ const SWAP_FILTER: LogFilter = {
   topics: [SWAP_TOPIC],
 }
 
-/** Transfers to the dead address, and to the zero address, which only a Hookit token's burns use. */
+/** Transfers to the dead address, and to the zero address, which only Hookit and Sentry tokens' burns use. */
 const BURN_FILTER: LogFilter = { topics: [TRANSFER_TOPIC, null, [DEAD_TOPIC, ZERO_TOPIC]] }
+
+/** Launchpads whose pool hooks buy from their own pools and whose tokens burn to the zero address. */
+const BURNS_AND_HOOK_SWAPS: ReadonlySet<LaunchpadKey> = new Set(["hookit", "sentrylauncher"])
+const burnsAndHookSwaps = (launchpad: LaunchpadKey | undefined) =>
+  launchpad !== undefined && BURNS_AND_HOOK_SWAPS.has(launchpad)
 
 const byPosition = (a: Kept, b: Kept) =>
   a.log.blockNumber === b.log.blockNumber
@@ -77,9 +83,9 @@ const byPosition = (a: Kept, b: Kept) =>
  * Swaps in the Uniswap v4 pools of the shared registry, whether the pool sits in Uniswap's or in
  * Calamari's PoolManager, and transfers of their tokens to the dead address. Each swap becomes a
  * `launchpad.swap` event and a pool trade, valued at the pool price on the supply outside the dead
- * address. A Hookit pool's own hook also buys from it; those swaps are not trades, and the next
- * swap's state already includes them. Transfers of a Hookit token to the zero address are
- * burns and lower its total supply. The InkyPump source owns the registry's lifecycle: it registers
+ * address. A Hookit or Sentry pool's own hook also buys from it; those swaps are not trades, and the
+ * next swap's state already includes them. Transfers of a Hookit or Sentry token to the zero address
+ * are burns and lower its total supply. The InkyPump source owns the registry's lifecycle: it registers
  * pools, rolls back pool trades and ath, and reloads the registry.
  */
 export function v4Source(deps: {
@@ -159,7 +165,7 @@ export function v4Source(deps: {
       for (const t of now)
         if (
           !followed.has(t) &&
-          (pools.marks(t)?.deadBalance != null || pools.launchpadOf(t) === "hookit")
+          (pools.marks(t)?.deadBalance != null || burnsAndHookSwaps(pools.launchpadOf(t)))
         )
           refresh.add(t)
       for (const t of readSinceWrite) if (now.has(t)) refresh.add(t)
@@ -174,7 +180,7 @@ export function v4Source(deps: {
 /**
  * Turns one span of swap and burn logs into rows. Reads the dead balance of tokens that have none,
  * at `readDeadAt` or else at the head, and the senders of each block holding a kept swap. The total
- * supply of a Hookit token that has no read block, or that this process has just started following,
+ * supply of a Hookit or Sentry token that has no read block, or that this process has just started following,
  * is read at the same block.
  */
 export async function processLogs(
@@ -200,15 +206,15 @@ export async function processLogs(
   const batch: V4Batch = { trades: [], events: [], ath: [], dead: [], supply: [], blocks: [] }
   const dead = new Map<Address, DeadRow>()
   const supplies = new Map<Address, SupplyRow>()
-  const isHookit = (token: Address) => pools.launchpadOf(token) === "hookit"
+  const burnsSupply = (token: Address) => burnsAndHookSwaps(pools.launchpadOf(token))
 
-  // shortcut: outside the live tick the dead balance is read at one recent block (the live cursor's, or the head with no cursor). That covers pools seeded before swaps were indexed and every pool bonded during a backfill, so their backfilled swaps use today's burned amount. Read it at each pool's bond block on an archive node if a token turns out to have burned before the backfill. A Hookit token this process starts following has its supply read at that block too, so its backfilled swaps use that supply and only the burns after it are replayed.
+  // shortcut: outside the live tick the dead balance is read at one recent block (the live cursor's, or the head with no cursor). That covers pools seeded before swaps were indexed and every pool bonded during a backfill, so their backfilled swaps use today's burned amount. Read it at each pool's bond block on an archive node if a token turns out to have burned before the backfill. A Hookit or Sentry token this process starts following has its supply read at that block too, so its backfilled swaps use that supply and only the burns after it are replayed.
   const unread = pools
     .tokens()
     .filter((t) => pools.marks(t)?.deadBalance === null || deps.refresh?.has(t))
   const unreadSupply = pools
     .tokens()
-    .filter((t) => isHookit(t) && (pools.marks(t)?.supplyBlock == null || deps.refresh?.has(t)))
+    .filter((t) => burnsSupply(t) && (pools.marks(t)?.supplyBlock == null || deps.refresh?.has(t)))
   if (unread.length > 0 || unreadSupply.length > 0) {
     const at = deps.readDeadAt ?? (await chain.getBlockNumber())
     const [balances, totals] = await servedAt(at, () =>
@@ -242,7 +248,7 @@ export async function processLogs(
   const supplyReadAt = new Map(
     pools
       .tokens()
-      .filter(isHookit)
+      .filter(burnsSupply)
       .map((t) => [t, pools.marks(t)?.supplyBlock ?? null]),
   )
 
@@ -258,9 +264,9 @@ export async function processLogs(
     }
     // A swap that moves no token is neither a buy nor a sell.
     if (swapLegs(swap, pool.tokenIsCurrency0).tokenAmount === 0n) continue
-    // A Hookit pool's own hook buys from it. That moves the price, which every later swap carries in
+    // Some launchpads' pool hooks buy from their own pools. That moves the price, which every later swap carries in
     // its own post-swap state, and is not a trade.
-    if (pool.launchpad === "hookit" && pool.hook !== undefined && swap.sender === pool.hook)
+    if (burnsAndHookSwaps(pool.launchpad) && pool.hook !== undefined && swap.sender === pool.hook)
       continue
     kept.push({ kind: "swap", log, swap, pool })
   }

@@ -18,6 +18,7 @@ import { createCollectionsFromSales } from "./sources/nft/write"
 import { nftxSource } from "./sources/nftx/index"
 import type { Ranks } from "./sources/opensea/ranks"
 import { PoolRegistry } from "./sources/pools"
+import { sentrylauncherSource } from "./sources/sentrylauncher/index"
 import { tsunamiSource } from "./sources/tsunami/index"
 import { v4Source } from "./sources/v4/index"
 import { startStallWatch } from "./stall"
@@ -159,6 +160,14 @@ try {
         report: reporter,
         pools,
         ipfs: { gateway: ipfs.hookit },
+        blockReads,
+      }),
+      sentrylauncherSource({
+        sql,
+        chain,
+        logger: log,
+        report: reporter,
+        pools,
         blockReads,
       }),
       // After the launchpads and the nft source: a pool registered at bond, or by a Chimera campaign, is known when this span's swaps are processed, and its tokens row is written before their trades.

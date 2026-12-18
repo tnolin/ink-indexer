@@ -47,6 +47,7 @@ const PLATFORMS = {
   inkfun: { groups: ["inkfun", "v4-swaps"], openSea: false },
   tsunami: { groups: ["tsunami", "v4-swaps"], openSea: false },
   hookit: { groups: ["hookit", "v4-swaps"], openSea: false },
+  sentrylauncher: { groups: ["sentrylauncher", "v4-swaps"], openSea: false },
   nftx: { groups: ["nftx"], openSea: false },
 } as const satisfies Record<string, { groups: readonly BackfillSource[]; openSea: boolean }>
 type Platform = keyof typeof PLATFORMS
