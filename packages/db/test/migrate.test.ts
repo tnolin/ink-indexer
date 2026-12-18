@@ -30,6 +30,7 @@ it("applies migrations to an empty database, then does nothing on a second run",
     "0019_nftx.sql",
     "0020_quarantine.sql",
     "0021_chimera.sql",
+    "0022_sentrylauncher.sql",
   ])
   expect(await migrate(sql)).toEqual([])
   const tables = await sql<{ table_name: string }[]>`
@@ -365,7 +366,12 @@ it("0019 applies on a database at 0018 and keeps existing rows", async () => {
   await sql`insert into indexer.nft_stats (contract, at, floor_wei, owners, volume_24h_wei, sales_24h)
     values (${COLLECTION}, now(), 5, 1, 2, 3)`
   await sql`insert into indexer.nft_overrides (contract, verdict) values (${COLLECTION}, 'real')`
-  expect(await migrate(sql)).toEqual(["0019_nftx.sql", "0020_quarantine.sql", "0021_chimera.sql"])
+  expect(await migrate(sql)).toEqual([
+    "0019_nftx.sql",
+    "0020_quarantine.sql",
+    "0021_chimera.sql",
+    "0022_sentrylauncher.sql",
+  ])
   expect(await sql`select launchpad, campaign_id::text from indexer.nft_launches`).toEqual([
     { launchpad: "chimera", campaign_id: "5" },
   ])
@@ -471,7 +477,11 @@ const quarantine = (row: {
 it("0020 applies on a database at 0019 and keeps existing rows", async () => {
   await migrateBefore("0020")
   await sql`insert into indexer.nft_collections (contract, launchpad, launch_token) values (${COLLECTION}, 'nftx', '0xf1')`
-  expect(await migrate(sql)).toEqual(["0020_quarantine.sql", "0021_chimera.sql"])
+  expect(await migrate(sql)).toEqual([
+    "0020_quarantine.sql",
+    "0021_chimera.sql",
+    "0022_sentrylauncher.sql",
+  ])
   expect(await sql`select contract, launchpad from indexer.nft_collections`).toEqual([
     { contract: COLLECTION, launchpad: "nftx" },
   ])
@@ -545,7 +555,7 @@ it("0021 applies on a database at 0020 and adds ChimeraHook404 with kind chimera
   expect(
     await sql`select count(*)::int as n from indexer.hooks where launchpad = 'chimera'`,
   ).toEqual([{ n: 0 }])
-  expect(await migrate(sql)).toEqual(["0021_chimera.sql"])
+  expect(await migrate(sql)).toEqual(["0021_chimera.sql", "0022_sentrylauncher.sql"])
   expect(
     await sql`select address, launchpad, kind, abi_family, quote_asset, quote_decimals, discovered_block
       from indexer.hooks where launchpad = 'chimera'`,

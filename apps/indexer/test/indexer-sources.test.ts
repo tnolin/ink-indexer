@@ -12,6 +12,8 @@ import {
   NFTX_LOCKER,
   NFTX_TOPICS,
   SEADROP_V1,
+  SENTRYLAUNCHER_TOPICS,
+  SENTRYLAUNCHER_V4_FACTORY,
   TSUNAMI_TOPICS,
   UNISWAP_V4_POOL_MANAGER,
 } from "@ink-indexer/sdk"
@@ -27,6 +29,7 @@ import { nftSource } from "../src/sources/nft/index"
 import { nftxSource } from "../src/sources/nftx/index"
 import type { Ranks } from "../src/sources/opensea/ranks"
 import { PoolRegistry } from "../src/sources/pools"
+import { sentrylauncherSource } from "../src/sources/sentrylauncher/index"
 import { BACKFILL_SOURCES, LAUNCHPAD_SOURCES, SOURCE_GROUPS } from "../src/sources/source"
 import { tsunamiSource } from "../src/sources/tsunami/index"
 import { v4Source } from "../src/sources/v4/index"
@@ -55,6 +58,7 @@ describe("readSources", () => {
         "inkfun",
         "tsunami",
         "hookit",
+        "sentrylauncher",
         "nftx",
       ])
       expect(s.openSea).toBe(true)
@@ -67,6 +71,7 @@ describe("readSources", () => {
         "inkfun",
         "tsunami",
         "hookit",
+        "sentrylauncher",
         "nftx",
       ])
     }
@@ -123,7 +128,7 @@ describe("readSources", () => {
 
   it("rejects an unknown name, naming the allowed ones", () => {
     expect(() => sources({ INDEXER_SOURCES: "inkypump,bogus" })).toThrow(
-      "INDEXER_SOURCES: unknown platform: bogus (expected inkypump, opensea, chimera, inkfun, tsunami, hookit, nftx)",
+      "INDEXER_SOURCES: unknown platform: bogus (expected inkypump, opensea, chimera, inkfun, tsunami, hookit, sentrylauncher, nftx)",
     )
   })
 
@@ -183,6 +188,7 @@ describe("the live tick with INDEXER_SOURCES", () => {
           logger: quiet,
           ipfs: { gateway: "https://gw.example" },
         }),
+        sentrylauncherSource({ sql, chain, pools, logger: quiet }),
         nftSource({ pools, sql, chain, logger: quiet }),
         v4Source({ sql, chain, pools, logger: quiet }),
         nftxSource({ sql, chain, logger: quiet }),
@@ -241,6 +247,15 @@ describe("the live tick with INDEXER_SOURCES", () => {
     expect(all).toHaveLength(3)
     expect(JSON.stringify(all[0]?.topics)).toContain(HOOKIT_TOPICS.masterLaunched)
     expect(JSON.stringify(all[0]?.topics)).toContain(TSUNAMI_TOPICS.launched)
+  })
+
+  it("sentrylauncher alone makes 2 requests with or without a pool", async () => {
+    expect(await liveFilters({ INDEXER_SOURCES: "sentrylauncher" }, false)).toHaveLength(2)
+    const asked = await liveFilters({ INDEXER_SOURCES: "sentrylauncher" })
+    expect(asked).toHaveLength(2)
+    const [bound] = asked.filter((f) => f.address !== undefined)
+    expect([bound!.address].flat()).toContain(SENTRYLAUNCHER_V4_FACTORY)
+    expect(JSON.stringify(bound!.topics)).toContain(SENTRYLAUNCHER_TOPICS.tokenDeployed)
   })
 
   it("inkypump alone reads its own and the two v4 filters and no NFT filter, in 3 requests", async () => {
@@ -351,6 +366,7 @@ describe("SOURCE_GROUPS", () => {
       inkfunSource({ sql, chain, pools, logger: quiet, ipfs }),
       tsunamiSource({ sql, chain, pools, logger: quiet, ipfs }),
       hookitSource({ sql, chain, pools, logger: quiet, ipfs }),
+      sentrylauncherSource({ sql, chain, pools, logger: quiet }),
       nftSource({ pools, sql, chain, logger: quiet }),
       v4Source({ sql, chain, pools, logger: quiet }),
       nftxSource({ sql, chain, logger: quiet }),
@@ -363,7 +379,7 @@ describe("SOURCE_GROUPS", () => {
   })
 
   it("lists the launchpad sources", () => {
-    expect(LAUNCHPAD_SOURCES).toEqual(["inkypump", "inkfun", "tsunami", "hookit"])
+    expect(LAUNCHPAD_SOURCES).toEqual(["inkypump", "inkfun", "tsunami", "hookit", "sentrylauncher"])
     for (const name of LAUNCHPAD_SOURCES) expect(name in SOURCE_GROUPS).toBe(true)
   })
 

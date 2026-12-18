@@ -472,3 +472,20 @@ export function loadChimeraFixture(name: ChimeraFixtureName): ChimeraFixture {
 export function loadChimeraPoolState(): HookitPoolState {
   return readFixtureJson("chimera-wired-state")
 }
+
+/** Transactions recorded with `capture-fixture.ts --topics sentrylauncher`. */
+export type SentrylauncherFixture = {
+  name: string
+  txHash: Hash
+  blockNumber: bigint
+  blockHash: Hash
+  timestamp: number
+  logs: ChainLog[]
+  sender: Address
+  /** Every token the transaction launches or makes a pool for, read at its block. */
+  tokens: { token: Address; totalSupply: bigint; name: string | null; symbol: string | null }[]
+}
+
+export function loadSentrylauncherFixture(name: string): SentrylauncherFixture {
+  return readFixtureJson(`sentrylauncher-${name}`)
+}

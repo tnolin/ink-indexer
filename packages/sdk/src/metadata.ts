@@ -58,5 +58,28 @@ export function launchImage(image: string | null, gateway: string): string | nul
   return url.length <= MAX_LINK ? url : null
 }
 
+/** Cleaned on-chain text cut to `max` characters; null when nothing is left. */
+const cut = (s: string | null, max: number) =>
+  s === null ? null : cleanText(cleanText(s).slice(0, max)) || null
+
+/** A token name from its `name()`, at most 100 characters. */
+export const shortName = (s: string | null) => cut(s, 100)
+/** A ticker from its `symbol()`, at most 32 characters. */
+export const shortTicker = (s: string | null) => cut(s, 32)
+
+const LEADING_CONTROL = new RegExp(`^[${String.fromCharCode(1)}-${String.fromCharCode(32)}]+`)
+const TAB_NEWLINE_CR = /[\t\n\r]/g
+export const URI_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+const HTTPS_PREFIX = /^https:/i
+
+/** A link as written, unless it carries a scheme other than `https:`: creators type links freely, but `javascript:` must not reach a button. */
+export const link = (v: unknown): string | null => {
+  const s = textField(v, MAX_LINK, false)
+  if (s === null) return null
+  // URL parsers strip leading whitespace and tab, newline and CR anywhere, so the scheme is read the same way.
+  const seen = s.replace(TAB_NEWLINE_CR, "").replace(LEADING_CONTROL, "")
+  return URI_SCHEME.test(seen) && !HTTPS_PREFIX.test(seen) ? null : s
+}
+
 export const object = (v: unknown): Record<string, unknown> | null =>
   typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : null
