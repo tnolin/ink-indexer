@@ -7,6 +7,7 @@ with the full license text.
   apps/indexer       AGPL-3.0-only  apps/indexer/LICENSE
 
 Files outside these package folders (docs, examples, scripts and configuration)
-are licensed under the MIT license in packages/sdk/LICENSE.
+are licensed under the MIT license in packages/sdk/LICENSE. The platform logos
+in docs/images/platforms belong to their owners.
 
 See docs/adr/0004-license-split.md for the reasoning.

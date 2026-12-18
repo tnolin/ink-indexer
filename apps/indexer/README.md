@@ -15,15 +15,15 @@ Follows Ink mainnet and writes InkyPump V2 launches, curve trades, bonds and Uni
 
 | Name | What it backfills |
 | --- | --- |
-| `inkypump` | InkyPump launches, curve trades and bonds |
-| `inkfun` | ink.fun launches, curve trades and migrations |
-| `tsunami` | Tsunami launches, curve trades and graduations |
 | `hookit` | Hookit launches, Classic curve trades and graduations |
-| `v4-swaps` | Swaps in the Uniswap v4 pools of tokens in the pool registry, and transfers of those tokens to the dead address and, for Hookit tokens, to the zero address |
 | `nft-mints` | ERC-721 and ERC-1155 mints and burns, SeaDrop logs |
 | `nft-sales` | Seaport sales |
-| `nft-launches` | Chimera campaigns, their tokens and their pools |
 | `nftx` | NFTX collections, pool prices, sales, listings and auctions |
+| `nft-launches` | Chimera campaigns, their tokens and their pools |
+| `tsunami` | Tsunami launches, curve trades and graduations |
+| `inkfun` | ink.fun launches, curve trades and migrations |
+| `inkypump` | InkyPump launches, curve trades and bonds |
+| `v4-swaps` | Swaps in the Uniswap v4 pools of tokens in the pool registry, and transfers of those tokens to the dead address and, for Hookit tokens, to the zero address |
 
 The other commands:
 
@@ -60,20 +60,34 @@ Under a supervisor (systemd, launchd, a container) run the entry point directly,
 
 Environment variables. All are optional except `DATABASE_URL`. An invalid value is logged as a warning and its default is used.
 
-| Name | Default | Meaning |
+| Variable | Description |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string. Required. |
+| `INK_RPC_WS_URLS` | RPC endpoints, comma-separated. Defaults to Ink's public endpoints. |
+| `LOG_LEVEL` | Minimum log level. Default `info`. |
+| `SENTRY_DSN` | Sentry DSN for fatal and stall exits and for warnings about launches that cannot be indexed in full. Empty disables Sentry. |
+| `SENTRY_RELEASE` | Release name reported to Sentry, normally the deployed git tag. |
+| `INDEXER_SOURCES` | Platforms to run, comma-separated. Defaults to all. An unknown or repeated name stops the start. |
+| `OPENSEA_API_KEY` | OpenSea API key. Without it, only the chain sources run. |
+| `OPENSEA_REQUESTS_PER_HOUR` | Hourly request budget, shared by every process using the key. Default 500. |
+| `OPENSEA_MIN_INTERVAL_MS` | Shortest gap between two requests on the key. Default 300. |
+| `NFT_HISTORY_START_BLOCK` | Block the mint backfill started from. Defaults to the first stored mint. |
+| `TICK_MIN_INTERVAL_MS` | Shortest time between the starts of two live ticks, 0 to 60000. Default 0. |
+| `IPFS_GATEWAY` | HTTPS origin of the gateway for ink.fun metadata and images. |
+| `TSUNAMI_IPFS_GATEWAY` | HTTPS origin of the gateway for Tsunami metadata. |
+| `HOOKIT_IPFS_GATEWAY` | HTTPS origin of the gateway for Hookit metadata. |
+
+The default gateways are listed in [`.env.example`](../../.env.example). `backfill` without `--sources` covers the enabled platforms.
+
+| Platform | `INDEXER_SOURCES` | Backfill names |
 | --- | --- | --- |
-| `DATABASE_URL` | none (required) | The Postgres connection string |
-| `INK_RPC_WS_URLS` | the Ink defaults | Comma-separated RPC endpoints |
-| `LOG_LEVEL` | `info` | The minimum log level |
-| `INDEXER_SOURCES` | all seven platforms | The platforms to run, comma-separated: `inkypump` (includes `v4-swaps`), `opensea`, `chimera` (Chimera campaigns, tokens and pools: `nft-launches` and `v4-swaps`), `inkfun` (also includes `v4-swaps`), `tsunami` (also includes `v4-swaps`), `hookit` (also includes `v4-swaps`), `nftx` (NFTX collections, pool prices, sales, listings and floor-token auctions). An unknown or repeated name stops the start. `backfill` without `--sources` covers the enabled platforms |
-| `IPFS_GATEWAY` | `https://cracker.mypinata.cloud` | HTTPS origin of the IPFS gateway for ink.fun token metadata and images |
-| `TSUNAMI_IPFS_GATEWAY` | `https://burning-aqua-planarian.myfilebase.com` | HTTPS origin of an IPFS gateway for Tsunami token metadata |
-| `HOOKIT_IPFS_GATEWAY` | `https://ipfs.filebase.io` | HTTPS origin of an IPFS gateway for Hookit token metadata |
-| `OPENSEA_API_KEY` | empty | Empty runs the chain sources only, after one warning |
-| `OPENSEA_REQUESTS_PER_HOUR` | 500 | Shared by every process using the key |
-| `OPENSEA_MIN_INTERVAL_MS` | 300 | The shortest gap between two requests on the key |
-| `NFT_HISTORY_START_BLOCK` | the first stored mint | Where the mint backfill started |
-| `TICK_MIN_INTERVAL_MS` | 0 | The least time between the starts of two live ticks, up to 60000 |
+| Hookit.fun | `hookit` | `hookit`, `v4-swaps` |
+| OpenSea | `opensea` | `nft-mints`, `nft-sales` |
+| NFTX | `nftx` | `nftx` |
+| Chimera | `chimera` | `nft-launches`, `v4-swaps` |
+| Tsunami | `tsunami` | `tsunami`, `v4-swaps` |
+| ink.fun | `inkfun` | `inkfun`, `v4-swaps` |
+| InkyPump | `inkypump` | `inkypump`, `v4-swaps` |
 
 The NFTX source follows its contracts from the block they were deployed at and needs no setting. Collection names in NFTX's web addresses come from its public API, at most three lookups per batch; a failed lookup is retried after five minutes and never stops ingestion.
 

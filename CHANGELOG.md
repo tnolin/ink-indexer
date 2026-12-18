@@ -7,7 +7,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Changed
 
 - Indexer log: a transport taken out of rotation after connection errors now logs "RPC connection error; transport suspended" with the field `suspendedMs` (was "transport benched" and `benchedMs`).
-- README: contract addresses moved to a Contracts section with explorer links; shorter sections.
+- Docs: shorter README with a diagram and links to each platform; contract addresses are in `docs/contracts.md`.
+- SDK: the README lists the decoder for each platform, and `examples/decode-launches.ts` prints Hookit.fun launches.
 
 ## [indexer-v0.10.2] - 2026-12-16
 

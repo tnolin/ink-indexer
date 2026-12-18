@@ -138,6 +138,8 @@ The indexer owns the `indexer` schema. Everything in it can be rebuilt from the 
 - When Postgres refuses one source's rows as bad data (SQLSTATE class 22 or 23), that source skips the span while the others write it, and is paused if it fails again within its next two spans that carried data or finds a launch missing. Each skip and pause is recorded in `indexer.quarantine`, and `pnpm quarantine clear <source>` resumes a paused source (ADR 0048).
 - A `getLogs` range reduced after errors is doubled every 2 minutes, up to its starting size, so an endpoint that was rate limited returns to full use (ADR 0049).
 - A stall watchdog exits the process when the cursor stops moving, so a supervisor restarts it (ADR 0014). With `SENTRY_DSN` set, fatal and stall exits are reported to Sentry (ADR 0015), as are a few warnings that mean a launch or graduation could not be indexed as the chain reports it (ADR 0039). Other errors are logged as JSON.
+- **Shared log requests.** A tick asks for the logs of all enabled sources in a few `eth_getLogs` requests. Filters that differ only in the event topic or the address share one request, and the response is split back to each filter.
+- **One shared cursor and rollback.** Every source (InkyPump, ink.fun, Tsunami, Hookit, Uniswap v4 pools, NFTs, NFTX) reads the same block range and shares one cursor and one rollback.
 
 ## Decisions
 
