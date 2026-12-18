@@ -9,6 +9,7 @@ import {
   INKFUN_MIGRATION,
   INKFUN_TOPICS,
   NATIVE_HOOKS,
+  NATIVE_QUOTE_ASSET,
   SWAP_TOPIC,
   TOPICS,
   TRANSFER_TOPIC,
@@ -38,8 +39,8 @@ beforeEach(async () => {
 afterEach(() => sql.end())
 
 const STRANGER: Address = "0x105d790a0c84168cfae07c26dbea0bb89c60a7df"
-const X: Address = "0x00000000000000000000000000000000000000a1"
-const Y: Address = "0x00000000000000000000000000000000000000b2"
+const X: Address = "0x000000000000000000000000000000000000a1a1"
+const Y: Address = "0x000000000000000000000000000000000000b2b2"
 const UNRELATED = pad("0x1234") as Hex
 
 const logOf = (address: Address, topic0: Hex, i: number, extraTopics: Hex[] = []): ChainLog => ({
@@ -57,6 +58,8 @@ type Case = {
   topic0: Hex
   /** Topics after topic0 that a well-formed log of this event carries. */
   rest?: Hex[]
+  /** As `rest`, for an event whose topics depend on the emitter. */
+  restOf?: (emitter: Address) => Hex[]
   /** Two emitters the source trusts. */
   trusted: [Address, Address]
   /** An emitter it does not; null when the source's filter already limits emitters. */
@@ -77,15 +80,35 @@ const processWith = (source: Source<never>, slots: number, slot: number) => (log
 
 const [MASTER] = [...HOOKIT_MASTER_FACTORIES]
 
+/** A registry that tracks X and Y, each as a token and as the PoolManager of one pool. */
+const trackedPools = () => {
+  const pools = new PoolRegistry()
+  for (const a of [X, Y])
+    pools.add(
+      {
+        poolId: pad(a),
+        poolManager: a,
+        token: a,
+        launchId: pad(a),
+        launchpad: "inkypump",
+        quoteAsset: NATIVE_QUOTE_ASSET,
+        tokenIsCurrency0: false,
+        createdBlock: 1n,
+      },
+      10n ** 27n,
+    )
+  return pools
+}
+
 const CASES: Case[] = [
   {
     name: "v4 swap",
     topic0: SWAP_TOPIC,
-    rest: [word, word],
+    restOf: (a) => [pad(a), word],
     trusted: [X, Y],
-    unknown: null,
+    unknown: STRANGER,
     build: async (d) => {
-      const source = v4Source({ sql, chain: new FakeChain(10n), pools: new PoolRegistry(), ...d })
+      const source = v4Source({ sql, chain: new FakeChain(10n), pools: trackedPools(), ...d })
       return processWith(source as never, 2, 0)
     },
   },
@@ -94,9 +117,9 @@ const CASES: Case[] = [
     topic0: TRANSFER_TOPIC,
     rest: [word, word],
     trusted: [X, Y],
-    unknown: null,
+    unknown: STRANGER,
     build: async (d) => {
-      const source = v4Source({ sql, chain: new FakeChain(10n), pools: new PoolRegistry(), ...d })
+      const source = v4Source({ sql, chain: new FakeChain(10n), pools: trackedPools(), ...d })
       return processWith(source as never, 2, 1)
     },
   },
@@ -193,7 +216,8 @@ for (const c of CASES) {
         reports.push({ message, context }),
     }
     const dropWarnings = () => warnings.filter((w) => w.msg === DROPPED)
-    const bad = (address: Address, i: number) => logOf(address, c.topic0, i, c.rest)
+    const bad = (address: Address, i: number) =>
+      logOf(address, c.topic0, i, c.restOf?.(address) ?? c.rest)
     const build = () => c.build({ logger, now: () => clock.t, report })
     const [A, B] = c.trusted
     beforeEach(() => {
@@ -249,7 +273,7 @@ for (const c of CASES) {
 
     it("a log of an unrelated topic is not reported", async () => {
       const run = await build()
-      await run([logOf(A, UNRELATED, 1, c.rest)])
+      await run([logOf(A, UNRELATED, 1, c.restOf?.(A) ?? c.rest)])
       expect(dropWarnings()).toEqual([])
       expect(reports).toEqual([])
     })

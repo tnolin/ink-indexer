@@ -1,7 +1,7 @@
 # 0033. Uniswap v4 swaps and the pool registry
 
 Date: 2026-10-29
-Status: Accepted. The request-size part is superseded by [ADR 0040](0040-bounded-log-filter-lists.md).
+Status: Accepted. The request-size part is superseded by [ADR 0040](0040-bounded-log-filter-lists.md). The log requests are amended by [ADR 0051](0051-v4-reads-without-lists.md).
 
 ## Context
 

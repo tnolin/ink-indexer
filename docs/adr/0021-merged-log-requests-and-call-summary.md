@@ -1,7 +1,7 @@
 # 0021. Merged log requests and a call summary
 
 Date: 2026-10-23
-Status: Accepted. Request counts amended by ADR 0033.
+Status: Accepted. Request counts amended by ADR 0033 and [ADR 0051](0051-v4-reads-without-lists.md).
 
 ## Context
 

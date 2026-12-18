@@ -7,6 +7,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Changed
 
 - Indexer log: a transport taken out of rotation after connection errors now logs "RPC connection error; transport suspended" with the field `suspendedMs` (was "transport benched" and `benchedMs`).
+- Indexer: swaps and burns are read with a fixed number of `eth_getLogs` requests, however many pools are registered. See ADR 0051.
 - README: contract addresses moved to a Contracts section with explorer links; shorter sections.
 
 ## [indexer-v0.10.2] - 2026-12-16

@@ -185,6 +185,9 @@ const BATCHES = [NFT_TOPICS.transferSingle, NFT_TOPICS.transferBatch]
  * The Locker's TokenDeposit filter names an address, so it joins the address request above; its
  * extra logs are the other events of the Locker, which the loop drops when the response is split.
  *
+ * The v4 swap filter joins the address request too. With the SeaDrop filter on, that request
+ * returns every event of both PoolManagers, and the split keeps only the swaps.
+ *
  * Mints and burns cannot share a request: they constrain different topic positions (from in topic1
  * against to in topic2), and ORing positions would fetch every transfer.
  */
