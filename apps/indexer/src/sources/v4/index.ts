@@ -1,5 +1,6 @@
 import type { Sql } from "@ink-indexer/db"
 import {
+  CALAMARI_POOL_MANAGER,
   type ChainLog,
   DEAD_ADDRESS,
   decodeSwap,
@@ -10,6 +11,7 @@ import {
   swapEvent,
   swapLegs,
   TRANSFER_TOPIC,
+  UNISWAP_V4_POOL_MANAGER,
   type V4Swap,
   ZERO_ADDRESS,
 } from "@ink-indexer/sdk"
@@ -44,7 +46,7 @@ export type V4Batch = {
 
 type V4Chain = Pick<
   Chain,
-  "getBlockNumber" | "getBlockSenders" | "readBalances" | "readTotalSupplies" | "getLogs"
+  "getBlockNumber" | "getBlockSenders" | "readBalances" | "readTotalSupplies"
 >
 
 type Kept =
@@ -55,21 +57,14 @@ type Kept =
 const DEAD_TOPIC = pad(DEAD_ADDRESS)
 const ZERO_TOPIC = pad(ZERO_ADDRESS)
 
-/** One request for the swaps of `poolIds`, whichever PoolManager holds each pool. */
-const swapFilter = (managers: Address[], poolIds: Hash[]): LogFilter => ({
-  address: managers,
-  topics: [SWAP_TOPIC, poolIds],
-})
+// No pool ids or token addresses, so the request count stays fixed. `processLogs` drops the rest.
+const SWAP_FILTER: LogFilter = {
+  address: [UNISWAP_V4_POOL_MANAGER, CALAMARI_POOL_MANAGER],
+  topics: [SWAP_TOPIC],
+}
 
-/** Transfers of `tokens` to the dead address, and to the zero address, which only a Hookit token's burns use. */
-const burnFilter = (tokens: Address[]): LogFilter => ({
-  address: tokens,
-  topics: [TRANSFER_TOPIC, null, [DEAD_TOPIC, ZERO_TOPIC]],
-})
-
-const managersOf = (pools: PoolRegistry, poolIds: Hash[]): Address[] => [
-  ...new Set(poolIds.map((id) => pools.byId(id)!.poolManager)),
-]
+/** Transfers to the dead address, and to the zero address, which only a Hookit token's burns use. */
+const BURN_FILTER: LogFilter = { topics: [TRANSFER_TOPIC, null, [DEAD_TOPIC, ZERO_TOPIC]] }
 
 const byPosition = (a: Kept, b: Kept) =>
   a.log.blockNumber === b.log.blockNumber
@@ -107,10 +102,6 @@ export function v4Source(deps: {
     report: deps.report,
     now: deps.now,
   })
-  // The pool ids the last `filters` call asked for; null when the v4 group was not picked.
-  let asked: Set<Hash> | null = null
-  // The tokens whose burns that call asked for.
-  let askedTokens = new Set<Address>()
   // Tokens this process started following at a reload. Burns between their stored balance's block
   // and the first span it sees were not seen, so the balance (and a Hookit token's total supply) is
   // read again. A reload that leaves the registry as it was adds none.
@@ -121,28 +112,9 @@ export function v4Source(deps: {
   return {
     name: "v4",
     groups: SOURCE_GROUPS.v4,
-    filters(only) {
-      const poolIds = pools.poolIds()
-      const tokens = pools.tokens()
-      asked = only === undefined || only.includes("v4-swaps") ? new Set(poolIds) : null
-      askedTokens = new Set(tokens)
-      // Topic filters keep each response to tracked swaps and burns. Their topics past position 0
-      // differ from every other filter's, so each is its own request.
-      // With no pool registered a filter would match nothing useful, so none is sent; `readsLate` keeps `process` running so the pools other sources register in the span are read by `logsOfNewPools`.
-      // The poolId and token lists grow with every registered pool, including those of permissionless
-      // launches that never bond. Each filter stays one request here; the log router sends a long list
-      // as several requests of bounded size (ADR 0040).
-      return [
-        poolIds.length > 0
-          ? pick(only, "v4-swaps", swapFilter(managersOf(pools, poolIds), poolIds))
-          : null,
-        tokens.length > 0 ? pick(only, "v4-swaps", burnFilter(tokens)) : null,
-      ]
-    },
-    readsLate: (only) => only === undefined || only.includes("v4-swaps"),
+    filters: (only) => [pick(only, "v4-swaps", SWAP_FILTER), pick(only, "v4-swaps", BURN_FILTER)],
     async process([swapLogs = [], burnLogs = []], { toBlock, live, readStateAt }) {
-      const late = await logsOfNewPools(toBlock)
-      const batch = await processLogs([...swapLogs, ...late.swaps], [...burnLogs, ...late.burns], {
+      const batch = await processLogs(swapLogs, burnLogs, {
         chain,
         pools,
         readDeadAt: readStateAt ?? (live ? toBlock : null),
@@ -197,41 +169,6 @@ export function v4Source(deps: {
       for (const t of now) followed.add(t)
     },
   }
-
-  /**
-   * Swaps of pools registered after `filters` ran, and transfers to the dead and zero addresses of
-   * their tokens: a bond and the first swaps in its pool can fall in one span, and the span's
-   * requests were built before the bond was processed.
-   */
-  async function logsOfNewPools(
-    toBlock: bigint,
-  ): Promise<{ swaps: ChainLog[]; burns: ChainLog[] }> {
-    if (asked === null) return { swaps: [], burns: [] }
-    const seen = asked
-    const fresh = pools
-      .poolIds()
-      .map((id) => pools.byId(id)!)
-      .filter((p) => !seen.has(p.poolId) && p.createdBlock <= toBlock)
-    if (fresh.length === 0) return { swaps: [], burns: [] }
-    const freshIds = fresh.map((p) => p.poolId)
-    const freshTokens = [...new Set(fresh.map((p) => p.token))].filter((t) => !askedTokens.has(t))
-    const read = async (filter: LogFilter) => {
-      const logs: ChainLog[] = []
-      let from = fresh.reduce((m, p) => (p.createdBlock < m ? p.createdBlock : m), toBlock)
-      while (from <= toBlock) {
-        const res = await chain.getLogs(from, toBlock, filter)
-        if (res.toBlock < from) throw new BlockNotServedError(from)
-        logs.push(...res.logs.filter((l) => l.blockNumber <= toBlock))
-        from = res.toBlock + 1n
-      }
-      return logs
-    }
-    const swaps = await read(swapFilter(managersOf(pools, freshIds), freshIds))
-    const burns = freshTokens.length === 0 ? [] : await read(burnFilter(freshTokens))
-    for (const p of fresh) seen.add(p.poolId)
-    for (const t of freshTokens) askedTokens.add(t)
-    return { swaps, burns }
-  }
 }
 
 /**
@@ -244,10 +181,7 @@ export async function processLogs(
   swapLogs: ChainLog[],
   burnLogs: ChainLog[],
   deps: {
-    chain: Pick<
-      V4Chain,
-      "getBlockNumber" | "getBlockSenders" | "readBalances" | "readTotalSupplies"
-    >
+    chain: V4Chain
     pools: PoolRegistry
     /** A block the endpoints already serve: the live tick's span end, or a backfill's live cursor block. Null reads at the head. */
     readDeadAt: bigint | null
@@ -314,11 +248,14 @@ export async function processLogs(
 
   const kept: Kept[] = []
   for (const log of swapLogs) {
+    // topics[1] is the pool id. A pool's swaps count only when its own PoolManager emits them.
+    const pool = pools.byId(log.topics[1] as Hash)
+    if (!pool || log.address.toLowerCase() !== pool.poolManager) continue
     const swap = decodeSwap(log)
-    if (!swap) deps.dropped?.(log)
-    const pool = swap && pools.byId(swap.poolId)
-    // A pool's swaps count only when its own PoolManager emits them.
-    if (!swap || !pool || log.address.toLowerCase() !== pool.poolManager) continue
+    if (!swap) {
+      deps.dropped?.(log)
+      continue
+    }
     // A swap that moves no token is neither a buy nor a sell.
     if (swapLegs(swap, pool.tokenIsCurrency0).tokenAmount === 0n) continue
     // A Hookit pool's own hook buys from it. That moves the price, which every later swap carries in
@@ -328,14 +265,16 @@ export async function processLogs(
     kept.push({ kind: "swap", log, swap, pool })
   }
   for (const log of burnLogs) {
+    // Dropped before decoding: an NFT burn has the same topic as a token transfer and does not
+    // decode as one. `deadReadAt` holds every registered token.
+    const token = log.address.toLowerCase() as Address
+    if (!deadReadAt.has(token)) continue
     const t = decodeTransfer(log)
     if (!t) {
       deps.dropped?.(log)
       continue
     }
-    const token = log.address.toLowerCase() as Address
-    if (t.to === DEAD_ADDRESS && deadReadAt.has(token))
-      kept.push({ kind: "burn", log, token, value: t.value })
+    if (t.to === DEAD_ADDRESS) kept.push({ kind: "burn", log, token, value: t.value })
     // Another launchpad's burn to the zero address is already in the supply it reads (ink.fun) or
     // is a vault balance it leaves out (Tsunami).
     else if (t.to === ZERO_ADDRESS && supplyReadAt.has(token))

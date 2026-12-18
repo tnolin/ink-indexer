@@ -455,7 +455,7 @@ export class Indexer {
     const picked = this.deps.sources
       .filter((source) => !excluded.has(source.name))
       .map((source) => ({ source, filters: source.filters(spanOnly) }))
-      .filter((s) => s.filters.some((f) => f !== null) || s.source.readsLate?.(spanOnly))
+      .filter((s) => s.filters.some((f) => f !== null))
     const sources = picked.map((s) => s.source)
     // Every request covers the same range. A transport may serve less than asked, so each call asks
     // up to the lowest end returned so far, and logs above the final end are dropped.

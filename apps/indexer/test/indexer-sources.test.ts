@@ -1,6 +1,7 @@
 import type { Sql } from "@ink-indexer/db"
 import { resetDb } from "@ink-indexer/db/testing"
 import {
+  CALAMARI_POOL_MANAGER,
   CCA_AUCTION_TOPICS,
   CCA_FACTORY,
   CCA_TOPICS,
@@ -143,6 +144,8 @@ describe("the live tick with INDEXER_SOURCES", () => {
   const TOKEN: Address = "0x00000000000000000000000000000000000000d1"
   const POOL: Hash = `0x${"d1".repeat(32)}`
 
+  const POOL_MANAGERS = JSON.stringify([UNISWAP_V4_POOL_MANAGER, CALAMARI_POOL_MANAGER])
+
   /** The filters the live tick asks for, over every source, with one registered pool. */
   async function liveFilters(env: Record<string, string | undefined>, registered = true) {
     const chain = new FakeChain(1000n)
@@ -186,7 +189,7 @@ describe("the live tick with INDEXER_SOURCES", () => {
       ],
     })
     await idx.init()
-    // init loads the registry from the empty database; a pool registered afterwards keeps both v4 filters on.
+    // init loads the registry from the empty database; `registered` adds a pool afterwards.
     if (registered)
       pools.add(
         {
@@ -205,12 +208,12 @@ describe("the live tick with INDEXER_SOURCES", () => {
     return asked
   }
 
-  it("reads every filter by default, in 7 requests", async () => {
-    expect(await liveFilters({})).toHaveLength(7)
+  it("reads every filter by default, in 6 requests", async () => {
+    expect(await liveFilters({})).toHaveLength(6)
   })
 
-  it("inkfun alone reads one filter while no pool is registered, and ink.fun's merges with InkyPump's", async () => {
-    expect(await liveFilters({ INDEXER_SOURCES: "inkfun" }, false)).toHaveLength(1)
+  it("inkfun alone makes 3 requests with or without a pool, and its filter merges with InkyPump's", async () => {
+    expect(await liveFilters({ INDEXER_SOURCES: "inkfun" }, false)).toHaveLength(3)
     const withPool = await liveFilters({ INDEXER_SOURCES: "inkfun" })
     expect(withPool).toHaveLength(3)
     const both = await liveFilters({ INDEXER_SOURCES: "inkypump,inkfun" })
@@ -218,9 +221,9 @@ describe("the live tick with INDEXER_SOURCES", () => {
     expect(JSON.stringify(both[0]?.topics)).toContain(INKFUN_TOPICS.bought)
   })
 
-  it("tsunami alone reads one filter while no pool is registered, and merges with InkyPump's and ink.fun's", async () => {
+  it("tsunami alone makes 3 requests with or without a pool, and merges with InkyPump's and ink.fun's", async () => {
     const alone = await liveFilters({ INDEXER_SOURCES: "tsunami" }, false)
-    expect(alone).toHaveLength(1)
+    expect(alone).toHaveLength(3)
     expect(JSON.stringify(alone[0]?.topics)).toContain(TSUNAMI_TOPICS.bought)
     expect(await liveFilters({ INDEXER_SOURCES: "tsunami" })).toHaveLength(3)
     const all = await liveFilters({ INDEXER_SOURCES: "inkypump,inkfun,tsunami" })
@@ -229,9 +232,9 @@ describe("the live tick with INDEXER_SOURCES", () => {
     expect(JSON.stringify(all[0]?.topics)).toContain(INKFUN_TOPICS.bought)
   })
 
-  it("hookit alone reads one filter while no pool is registered, and merges with the other launchpads'", async () => {
+  it("hookit alone makes 3 requests with or without a pool, and merges with the other launchpads'", async () => {
     const alone = await liveFilters({ INDEXER_SOURCES: "hookit" }, false)
-    expect(alone).toHaveLength(1)
+    expect(alone).toHaveLength(3)
     expect(JSON.stringify(alone[0]?.topics)).toContain(HOOKIT_TOPICS.bought)
     expect(await liveFilters({ INDEXER_SOURCES: "hookit" })).toHaveLength(3)
     const all = await liveFilters({ INDEXER_SOURCES: "inkypump,inkfun,tsunami,hookit" })
@@ -243,19 +246,17 @@ describe("the live tick with INDEXER_SOURCES", () => {
   it("inkypump alone reads its own and the two v4 filters and no NFT filter, in 3 requests", async () => {
     const asked = await liveFilters({ INDEXER_SOURCES: "inkypump" })
     expect(asked).toHaveLength(3)
-    expect(
-      asked.filter((f) => JSON.stringify(f.address) === JSON.stringify([UNISWAP_V4_POOL_MANAGER])),
-    ).toHaveLength(1)
-    expect(asked.filter((f) => JSON.stringify(f.address) === JSON.stringify([TOKEN]))).toHaveLength(
-      1,
-    )
+    expect(asked.filter((f) => JSON.stringify(f.address) === POOL_MANAGERS)).toHaveLength(1)
+    expect(asked.filter((f) => f.address === undefined)).toHaveLength(2)
   })
 
-  it("inkypump,chimera reads only the Chimera filter of the NFT source, in 4 requests", async () => {
+  it("inkypump,chimera reads only the Chimera filter of the NFT source, in 3 requests", async () => {
     const asked = await liveFilters({ INDEXER_SOURCES: "inkypump,chimera" })
-    expect(asked).toHaveLength(4)
-    expect(asked.filter((f) => f.address === CHIMERA_FACTORY)).toHaveLength(1)
-    expect(asked.some((f) => f.address === SEADROP_V1)).toBe(false)
+    expect(asked).toHaveLength(3)
+    const bound = asked.filter((f) => f.address !== undefined)
+    expect(bound).toHaveLength(1)
+    expect([bound[0]!.address].flat()).toContain(CHIMERA_FACTORY)
+    expect([bound[0]!.address].flat()).not.toContain(SEADROP_V1)
   })
 
   it("nftx alone reads the NFTX contracts and the auction factory in one address-bound request, and the auctions' events by topic in another", async () => {
@@ -376,7 +377,7 @@ describe("SOURCE_GROUPS", () => {
   it("makes each source's filters pick only its own groups", () => {
     for (const s of realSources()) {
       for (const g of BACKFILL_SOURCES) {
-        const picked = s.filters([g]).some((f) => f !== null) || s.readsLate?.([g]) === true
+        const picked = s.filters([g]).some((f) => f !== null)
         expect(picked, `${s.name} with ${g}`).toBe(s.groups.includes(g))
       }
     }

@@ -1,7 +1,7 @@
 # 0040. Bounded log filter lists
 
 Date: 2026-11-10
-Status: Accepted
+Status: Accepted. The v4 filters are amended by [ADR 0051](0051-v4-reads-without-lists.md).
 
 Supersedes the part of [ADR 0033](0033-uniswap-v4-swaps-and-pool-registry.md) that sends every tracked pool id and token in one request.
 

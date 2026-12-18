@@ -11,7 +11,6 @@ import {
   NFT_TOPICS,
   SEADROP_V1,
   SEAPORT_1_6,
-  SWAP_TOPIC,
   UNISWAP_V4_POOL_MANAGER,
   ZERO_TOPIC,
 } from "@ink-indexer/sdk"
@@ -118,8 +117,8 @@ function buildPool(): { logs: ChainLog[]; extra: ChainLog[] } {
     mk(10, A1, [NFT_TOPICS.transferSingle, ADDR_WORD(A1), ADDR_WORD(A1), ZERO_TOPIC]),
     mk(11, A1, [NFT_TOPICS.transferBatch, ADDR_WORD(A1), ADDR_WORD(A1), ZERO_TOPIC]),
   ]
-  // v4 logs: the topic filters return only the first of each pair, so the per-filter and merged
-  // paths read the same logs.
+  // v4 logs: the swap filter also returns the unregistered pool's swap, which the source drops, and
+  // the burn filter leaves out the transfer to another address.
   const v4 = [
     swapLog(
       {
@@ -408,7 +407,7 @@ describe("merged eth_getLogs requests, per-filter path against merged path", () 
     expect(rows).toHaveLength(ALL.length)
   })
 
-  it("asks 11 requests before and 7 after when every group is on", async () => {
+  it("asks 11 requests before and 6 after when every group is on", async () => {
     const chain = new PoolChain(pool)
     await readLogs(
       chain,
@@ -416,7 +415,7 @@ describe("merged eth_getLogs requests, per-filter path against merged path", () 
       from,
       to,
     )
-    expect(chain.asked).toHaveLength(7)
+    expect(chain.asked).toHaveLength(6)
   })
 
   it("the swap filter lists both PoolManagers in one request", async () => {
@@ -427,11 +426,9 @@ describe("merged eth_getLogs requests, per-filter path against merged path", () 
       from,
       to,
     )
-    const swaps = chain.asked.filter((f) => f.topics[0] === SWAP_TOPIC)
-    expect(swaps).toHaveLength(1)
-    expect([swaps[0]?.address].flat().sort()).toEqual(
-      [UNISWAP_V4_POOL_MANAGER, CALAMARI_POOL_MANAGER].sort(),
-    )
+    const bound = chain.asked.filter((f) => [f.address].flat().includes(UNISWAP_V4_POOL_MANAGER))
+    expect(bound).toHaveLength(1)
+    expect(bound[0]?.address).toContain(CALAMARI_POOL_MANAGER)
   })
 })
 
