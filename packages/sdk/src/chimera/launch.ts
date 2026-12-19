@@ -26,7 +26,8 @@ export function chimeraLaunchPool(
   logs: ChainLog[],
 ): { pool: ChimeraLaunchPool } | { skip: ChimeraLaunchSkip } {
   const found = launchPool({ ...campaign, poolManager: UNISWAP_V4_POOL_MANAGER }, logs)
-  return "pool" in found && found.pool.hook !== CHIMERA_HOOK ? { skip: "hook" } : found
+  if (!("pool" in found)) return found
+  return found.pool.hook !== CHIMERA_HOOK ? { skip: "hook" } : { pool: found.pool }
 }
 
 /** The `launchpad.launch` of a Chimera campaign: the token trades in its pool from the first block. */

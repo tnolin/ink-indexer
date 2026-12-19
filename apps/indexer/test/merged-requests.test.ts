@@ -304,6 +304,8 @@ class PoolChain implements Chain {
     ids.map(() => loadHookitFixture("hookit-hooc-launch").classic[0]!.at)
   readMasterLaunchConfigs = async (launches: unknown[]) => launches.map(() => null)
   readMetadataUris = async (tokens: unknown[]) => tokens.map(() => null)
+  readSentrylauncherTokens = async (tokens: unknown[]) =>
+    tokens.map(() => ({ symbol: null, name: null, feeBps: null }))
   readErc20Names = async (tokens: string[]) => tokens.map(() => ({ symbol: null, name: null }))
   /** Answers for the block holding the Tsunami transaction only. */
   getBlockSenders = async (n: bigint) => {

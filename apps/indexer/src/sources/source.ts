@@ -110,6 +110,7 @@ export const pick = (
 export function entityOf(e: IndexerEvent): string {
   switch (e.type) {
     case "launchpad.launch":
+    case "launchpad.details":
     case "launchpad.trade":
     case "launchpad.bond":
     case "launchpad.swap":

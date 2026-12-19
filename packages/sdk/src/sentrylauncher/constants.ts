@@ -1,4 +1,4 @@
-import { type Address, type Hash, type Hex, toEventSelector } from "viem"
+import { type Address, type Hash, type Hex, parseAbi, toEventSelector } from "viem"
 import { CALAMARI_POOL_MANAGER } from "../tsunami/constants"
 import { UNISWAP_V4_POOL_MANAGER } from "../v4/constants"
 
@@ -14,6 +14,12 @@ export const SENTRYLAUNCHER_POOL_MANAGERS: Readonly<Record<Address, Address>> = 
   [SENTRYLAUNCHER_V4_FACTORY]: UNISWAP_V4_POOL_MANAGER,
   [SENTRYLAUNCHER_V5_FACTORY]: CALAMARI_POOL_MANAGER,
 }
+
+/** The contract that records how each V5 token's trade fee is shared. */
+export const SENTRYLAUNCHER_FEE_SCHEDULE: Address = "0x279b9c78e9d2d64bae92f7eb0ff3519d958eff6c"
+export const sentrylauncherFeeScheduleAbi = parseAbi([
+  "function schedule(address token) view returns ((address recipient, uint256 bps, uint256 extra)[])",
+])
 
 /** Tokens Sentry lists that its factories did not launch: IKA and QWIRE, pooled in Uniswap's PoolManager. */
 export const SENTRYLAUNCHER_DIRECT: readonly { token: Address; poolId: Hash; block: bigint }[] = [

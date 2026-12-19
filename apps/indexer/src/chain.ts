@@ -28,6 +28,7 @@ import {
   readNftxListings,
   readNftxPoolCounts,
   readOwners,
+  readSentrylauncherTokens,
   readTotalSupplies,
   readTsunamiCurves,
   type StateReader,
@@ -113,6 +114,11 @@ export type Chain = {
   /** `tokensSold()` of each ink.fun curve at a block, in the order given. */
   readCurveSold(curves: Address[], block: bigint): Promise<bigint[]>
   readErc20Meta(token: Address): Promise<{ decimals: number; symbol: string }>
+  /** Each Sentry token's symbol, name and, for a V5 token, trade fee at a block. One multicall. */
+  readSentrylauncherTokens(
+    tokens: { token: Address; v5: boolean }[],
+    block: bigint,
+  ): Promise<{ symbol: string | null; name: string | null; feeBps: number | null }[]>
   /** `symbol()` and `name()` of each token at a block, in the order given. A call that reverts gives null. */
   readErc20Names(
     tokens: Address[],
@@ -263,6 +269,8 @@ export function viemChain(
     readCurveSold: (curves, block) =>
       retry("readCurveSold", () => readCurveSold(client, curves, block)),
     readErc20Meta: (token) => retry("readErc20Meta", () => readErc20Meta(client, token)),
+    readSentrylauncherTokens: (tokens, block) =>
+      retry("readSentrylauncherTokens", () => readSentrylauncherTokens(client, tokens, block)),
     readErc20Names: (tokens, block) =>
       retry("readErc20Names", () => readErc20Names(client, tokens, block)),
     readMintStats: (contract, minter, block) =>

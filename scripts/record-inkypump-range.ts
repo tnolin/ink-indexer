@@ -132,6 +132,7 @@ const recording: Chain = {
   readCurveSold: (curves, block) => live.readCurveSold(curves, block),
   readTsunamiCurves: (curves, block) => live.readTsunamiCurves(curves, block),
   readErc20Names: (tokens, block) => live.readErc20Names(tokens, block),
+  readSentrylauncherTokens: (tokens, block) => live.readSentrylauncherTokens(tokens, block),
   readMintStats: (contract, minter, block) => live.readMintStats(contract, minter, block),
   readMaxSupply: (contract, block) => live.readMaxSupply(contract, block),
   readTotalSupplyAt: (contract, block) => live.readTotalSupplyAt(contract, block),

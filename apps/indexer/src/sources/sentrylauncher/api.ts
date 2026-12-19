@@ -22,6 +22,8 @@ type Deps = {
   log: Logger
   /** The live tick does not wait out a rate limit. */
   live: boolean
+  /** Requests per batch of tokens before giving up; 3 when unset. */
+  attempts?: number
 }
 
 /** The wait a 429 asks for, in milliseconds; a header that is not a number of seconds gives 60s. */
@@ -85,7 +87,7 @@ export async function fetchSentrylauncherTokens(
         // timeout or network error: try again
         error = true
       }
-      if (pending.size === 0 || attempt === ATTEMPTS) break
+      if (pending.size === 0 || attempt === (deps.attempts ?? ATTEMPTS)) break
       attempt++
       await sleep(RETRY_DELAY_MS)
     }

@@ -1,9 +1,10 @@
-import type { LaunchEvent } from "@ink-indexer/events"
+import type { LaunchDetailsEvent, LaunchEvent } from "@ink-indexer/events"
 import { SCHEMA_VERSION } from "@ink-indexer/events"
 import { type Address, type Hash, pad } from "viem"
 import type { LogMeta } from "../inkypump/events"
 import { type LaunchMetadataFields, shortName, shortTicker } from "../metadata"
 import type { LaunchPool } from "../v4/launch"
+import { poolMarketCap } from "../v4/math"
 
 /** A Sentry token is identified by its address. */
 export function sentrylauncherLaunchId(token: Address): Hash {
@@ -18,6 +19,9 @@ export function sentrylauncherLaunchEvent(
     supply: bigint
     name: string | null
     ticker: string | null
+    feeBps: number | null
+    /** The price the pool was initialized at. */
+    sqrtPriceX96: bigint
     metadata: LaunchMetadataFields | null
   },
   m: LogMeta,
@@ -48,5 +52,37 @@ export function sentrylauncherLaunchEvent(
     poolManager: d.poolManager,
     customHook: false,
     hookModules: null,
+    feeBps: ctx.feeBps,
+    startMarketCap: poolMarketCap(
+      ctx.sqrtPriceX96,
+      ctx.pool.tokenIsCurrency0,
+      ctx.supply,
+    ).toString(),
+  }
+}
+
+/**
+ * The `launchpad.details` of a Sentry token whose logo or links were listed after its launch. It has
+ * no transaction, so its id is made from the token and one token gets one such event.
+ */
+export function sentrylauncherDetailsEvent(
+  token: Address,
+  fields: Pick<LaunchDetailsEvent, "imageUrl" | "links">,
+  atSeconds: number,
+): LaunchDetailsEvent {
+  return {
+    type: "launchpad.details",
+    v: SCHEMA_VERSION,
+    chainId: 57073,
+    launchpad: "sentrylauncher",
+    token,
+    launchId: sentrylauncherLaunchId(token),
+    txHash: `launchpad:details:${token}`,
+    logIndex: 0,
+    // The store stamps the chain cursor's block on a row with no transaction.
+    blockNumber: "0",
+    blockTimestamp: atSeconds,
+    imageUrl: fields.imageUrl,
+    links: fields.links,
   }
 }

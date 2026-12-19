@@ -24,7 +24,8 @@
 // --topics chimera <name> <txHash> [httpRpcUrl] records every log of the transaction, its sender and, for each
 // CampaignCreated in it, totalSupply() and unit() on the token and permanentSupply() on the collection at the block.
 // --topics sentrylauncher <name> <txHash> [httpRpcUrl] records the transaction's Sentry factory logs, both PoolManagers'
-// logs, ERC-20 Transfers, its sender and, for each launched or directly pooled token, totalSupply(), name() and symbol().
+// logs, ERC-20 Transfers, its sender and, for each launched or directly pooled token, totalSupply(), name() and symbol(),
+// and for a V5 launch the fee schedule at the block.
 // Usage: pnpm tsx scripts/capture-fixture.ts <name> <txHash> [httpRpcUrl] [--topics v4|inkfun|tsunami|hookit|chimera|sentrylauncher|nftx|nftx-auction]
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
@@ -69,7 +70,10 @@ import {
   readTsunamiCurves,
   SEAPORT_1_5,
   SEAPORT_1_6,
+  SENTRYLAUNCHER_FEE_SCHEDULE,
+  SENTRYLAUNCHER_V5_FACTORY,
   SWAP_TOPIC,
+  sentrylauncherFeeScheduleAbi,
   TRANSFER_TOPIC,
   TSUNAMI_LOG_TOPICS,
   TSUNAMI_TOPICS,
@@ -596,6 +600,22 @@ if (mode === "sentrylauncher") {
   ]
   const supplies = await readTotalSupplies(client, tokens, block.number)
   const names = await readErc20Names(client, tokens, block.number)
+  const v5 = launched.filter((l) => l.address === SENTRYLAUNCHER_V5_FACTORY)
+  const schedules = new Map(
+    await Promise.all(
+      v5.map(async (l) => {
+        const token = word(l.topics[1] as Hex)
+        const schedule = await client.readContract({
+          address: SENTRYLAUNCHER_FEE_SCHEDULE,
+          abi: sentrylauncherFeeScheduleAbi,
+          functionName: "schedule",
+          args: [token],
+          blockNumber: block.number,
+        })
+        return [token, schedule] as const
+      }),
+    ),
+  )
   save(
     {
       name,
@@ -605,7 +625,12 @@ if (mode === "sentrylauncher") {
       timestamp: Number(block.timestamp),
       logs,
       sender: receipt.from.toLowerCase(),
-      tokens: tokens.map((token, i) => ({ token, totalSupply: supplies[i], ...names[i] })),
+      tokens: tokens.map((token, i) => ({
+        token,
+        totalSupply: supplies[i],
+        ...names[i],
+        schedule: schedules.get(token),
+      })),
     },
     `${logs.length} logs, ${tokens.length} tokens`,
   )

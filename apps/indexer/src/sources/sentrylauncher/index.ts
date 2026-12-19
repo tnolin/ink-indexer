@@ -9,6 +9,7 @@ import {
   SENTRYLAUNCHER_LOG_TOPICS,
   SENTRYLAUNCHER_POOL_MANAGERS,
   SENTRYLAUNCHER_TOPICS,
+  SENTRYLAUNCHER_V5_FACTORY,
   sentrylauncherLaunchEvent,
   UNISWAP_V4_POOL_MANAGER,
 } from "@ink-indexer/sdk"
@@ -86,7 +87,7 @@ const byPosition = (a: ChainLog, b: ChainLog) =>
  */
 export function sentrylauncherSource(deps: {
   sql: Sql
-  chain: Pick<Chain, "getBlockSenders" | "readTotalSupplies" | "readErc20Names">
+  chain: Pick<Chain, "getBlockSenders" | "readTotalSupplies" | "readSentrylauncherTokens">
   logger: Logger
   report?: Pick<Reporter, "warn">
   pools: PoolRegistry
@@ -179,7 +180,7 @@ export function sentrylauncherSource(deps: {
       )
       if ("skip" in found) skip(c, found.skip)
       else if (c.pair !== null && c.pair !== found.pool.quoteAsset) skip(c, "pair")
-      else return [{ ...c, pool: found.pool }]
+      else return [{ ...c, pool: found.pool, sqrtPriceX96: found.sqrtPriceX96 }]
       return []
     })
     if (launches.length === 0) return batch
@@ -187,11 +188,15 @@ export function sentrylauncherSource(deps: {
     const blocks = [...new Set(launches.map((l) => l.log.blockNumber))]
     const readState = async () => {
       const settled = await settleBounded(blocks, live ? 1 : LAUNCH_READS, async (block) => {
-        const tokens = launches.filter((l) => l.log.blockNumber === block).map((l) => l.token)
+        const its = launches.filter((l) => l.log.blockNumber === block)
+        const tokens = its.map((l) => l.token)
         const [supplies, names] = await servedAt(block, () =>
           Promise.all([
             chain.readTotalSupplies(tokens, block),
-            chain.readErc20Names(tokens, block),
+            chain.readSentrylauncherTokens(
+              its.map((l) => ({ token: l.token, v5: l.factory === SENTRYLAUNCHER_V5_FACTORY })),
+              block,
+            ),
           ]),
         )
         return tokens.map((t, i) => [t, { supply: supplies[i]!, ...names[i]! }] as const)
@@ -230,6 +235,8 @@ export function sentrylauncherSource(deps: {
             supply: read.supply,
             name: read.name,
             ticker: read.symbol,
+            feeBps: read.feeBps,
+            sqrtPriceX96: l.sqrtPriceX96,
             metadata: metadata.get(l.token) ?? null,
           },
           {
