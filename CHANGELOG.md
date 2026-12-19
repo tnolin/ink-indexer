@@ -4,6 +4,19 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## [indexer-v0.13.0] - 2026-12-19
+
+### Added
+
+- Events: `launchpad.launch` has the optional `feeBps` and `startMarketCap`, set for Sentry launches (`events-v7`).
+- Events: `launchpad.details`, a token's logo and links listed after its launch (`events-v7`). A reader that handles every event type needs a case for it.
+- Indexer: the trade fee and starting market cap of Sentry launches. See ADR 0054.
+- Indexer: a `launchpad.details` event when Sentry lists a token's logo or links after its launch.
+
+### Upgrading
+
+- Launches already stored keep their rows without the two new fields.
+
 ## [indexer-v0.12.0] - 2026-12-19
 
 ### Added

@@ -219,6 +219,10 @@ export class ReplayChain implements Chain {
     return this.answer<bigint[]>("readBalances", [pairs, block])
   }
 
+  async readSentrylauncherTokens(): Promise<never> {
+    throw new Error("readSentrylauncherTokens was not recorded")
+  }
+
   async readErc20Names(): Promise<never> {
     throw new Error("readErc20Names was not recorded")
   }

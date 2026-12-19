@@ -1,6 +1,6 @@
 import type { Sql } from "@ink-indexer/db"
 import { resetDb } from "@ink-indexer/db/testing"
-import type { LaunchEvent, SwapEvent } from "@ink-indexer/events"
+import type { LaunchDetailsEvent, LaunchEvent, SwapEvent } from "@ink-indexer/events"
 import {
   CALAMARI_POOL_MANAGER,
   type ChainLog,
@@ -21,9 +21,11 @@ import { loadSentrylauncherFixture } from "../../../packages/sdk/test/fixtures"
 import type { Logger } from "../src/log"
 import { inkypumpSource } from "../src/sources/inkypump/index"
 import { PoolRegistry } from "../src/sources/pools"
+import { createSentryDetails } from "../src/sources/sentrylauncher/details"
 import { sentrylauncherSource } from "../src/sources/sentrylauncher/index"
 import { v4Source } from "../src/sources/v4/index"
 import { createStore } from "../src/store"
+import { startSourceServices } from "../src/wiring"
 import { FakeChain } from "./fake-chain"
 
 const WETH: Address = "0x4200000000000000000000000000000000000006"
@@ -106,6 +108,7 @@ async function setup(opts: { live?: boolean; fetch?: typeof fetch } = {}) {
     for (const t of f.tokens) {
       chain.supplies.set(t.token, t.totalSupply)
       chain.erc20Names.set(t.token, { name: t.name, symbol: t.symbol })
+      if (t.schedule) chain.feeSchedules.set(t.token, t.schedule)
     }
     return f
   }
@@ -237,6 +240,37 @@ describe("launches", () => {
       tick_upper: 123000,
     })
     expect(t.warnings).toEqual([])
+  })
+
+  it.each([
+    ["rekt", 1_000],
+    ["nicholas", 100],
+  ])("stores the fee of the V5 launch %s", async (name, feeBps) => {
+    const t = await launch(name)
+    expect(await t.events<LaunchEvent>("launchpad.launch")).toMatchObject([{ feeBps }])
+    expect(t.chain.sentryReads).toHaveLength(1)
+  })
+
+  it("stores the starting market cap, the Initialize price times the supply", async () => {
+    const t = await launch("rekt")
+    const [event] = await t.events<LaunchEvent>("launchpad.launch")
+    const cap = Number(BigInt(event!.startMarketCap!)) / 1e18
+    expect(cap).toBeCloseTo(3.203, 3)
+  })
+
+  it("has no fee for a V4 launch", async () => {
+    const t = await launch("roth")
+    const [event] = await t.events<LaunchEvent>("launchpad.launch")
+    expect(event).toMatchObject({ feeBps: null })
+    expect(BigInt(event!.startMarketCap!)).toBeGreaterThan(0n)
+  })
+
+  it("writes the launch without a fee when the schedule read fails", async () => {
+    const t = await setup()
+    const f = t.seed("rekt")
+    t.chain.feeSchedules.clear()
+    await t.span(f.blockNumber, f.blockNumber)
+    expect(await t.events<LaunchEvent>("launchpad.launch")).toMatchObject([{ feeBps: null }])
   })
 
   it("writes the launch without an image when the API does not answer", async () => {
@@ -490,5 +524,160 @@ describe("warnings about the factories", () => {
 
   it("makes no report of pair changes and upgrades in a backfill", async () => {
     expect(await run(false, changes)).toEqual([])
+  })
+})
+
+describe("late details", () => {
+  const MINUTE = 60_000
+  const none = { telegram: null, twitter: null, website: null }
+
+  type Answer = { logoUrl?: string; socials?: Record<string, string> } | 429 | "unlisted"
+
+  /** A stored launch with no logo and no links, then the details lookup on a settable clock. */
+  async function late() {
+    const t = await launch("rekt", {
+      fetch: (async () => Response.json({ data: { tokens: [] } })) as unknown as typeof fetch,
+    })
+    const [stored] = await t.events<LaunchEvent>("launchpad.launch")
+    const launched = stored!.blockTimestamp * 1_000
+    let at = launched
+    let answer: Answer = "unlisted"
+    const asked: string[] = []
+    const fetch = (async (url: string) => {
+      asked.push(url)
+      if (answer === 429) return new Response("slow down", { status: 429 })
+      const tokens = answer === "unlisted" ? [] : [{ address: stored!.token, ...answer }]
+      return Response.json({ data: { tokens } })
+    }) as unknown as typeof globalThis.fetch
+    const create = () =>
+      createSentryDetails({
+        sql: t.sql,
+        store: createStore(t.sql),
+        log: () => {},
+        report: () => {},
+        fetch,
+        now: () => at,
+      })
+    let details = create()
+    return {
+      ...t,
+      token: stored!.token,
+      launched,
+      asked,
+      restart: () => {
+        details = create()
+      },
+      tick: async (minutes: number, next: Answer) => {
+        at = launched + minutes * MINUTE
+        answer = next
+        await details.tick()
+      },
+      found: () => t.events<LaunchDetailsEvent>("launchpad.details"),
+    }
+  }
+
+  it("writes one event when the logo arrives on a later request", async () => {
+    const t = await late()
+    await t.tick(0.25, "unlisted")
+    expect(await t.found()).toEqual([])
+    await t.tick(3, { logoUrl: LOGO, socials: { twitter: "@rekt" } })
+    expect(await t.found()).toMatchObject([
+      {
+        type: "launchpad.details",
+        launchpad: "sentrylauncher",
+        token: t.token,
+        txHash: `launchpad:details:${t.token}`,
+        logIndex: 0,
+        imageUrl: LOGO,
+        links: { ...none, twitter: "https://x.com/rekt" },
+      },
+    ])
+    const requests = t.asked.length
+    await t.tick(3.25, { logoUrl: LOGO })
+    t.restart()
+    await t.tick(3.5, { logoUrl: LOGO })
+    expect(t.asked).toHaveLength(requests)
+    expect(await t.found()).toHaveLength(1)
+  })
+
+  it("writes links without a logo only at 10 minutes, and stops asking", async () => {
+    const t = await late()
+    const links = { socials: { website: "rekt.example" } }
+    await t.tick(9.9, links)
+    expect(await t.found()).toEqual([])
+    await t.tick(10, links)
+    expect(await t.found()).toMatchObject([
+      { imageUrl: null, links: { ...none, website: "https://rekt.example" } },
+    ])
+    await t.tick(10.25, links)
+    expect(t.asked).toHaveLength(2)
+  })
+
+  it("keeps the links of an earlier answer when the last request is refused", async () => {
+    const t = await late()
+    await t.tick(9, { socials: { website: "rekt.example" } })
+    await t.tick(10, 429)
+    expect(await t.found()).toMatchObject([{ links: { website: "https://rekt.example" } }])
+  })
+
+  it("writes nothing for a token the API never lists", async () => {
+    const t = await late()
+    await t.tick(1, "unlisted")
+    await t.tick(10, "unlisted")
+    await t.tick(11, { logoUrl: LOGO })
+    expect(t.asked).toHaveLength(2)
+    expect(await t.found()).toEqual([])
+  })
+
+  it("asks once per tick after HTTP 429 and writes when the API answers", async () => {
+    const t = await late()
+    await t.tick(1, 429)
+    expect(t.asked).toHaveLength(1)
+    await t.tick(1.25, { logoUrl: LOGO })
+    expect(await t.found()).toHaveLength(1)
+  })
+
+  it("rebuilds the list after a restart", async () => {
+    const t = await late()
+    await t.tick(1, "unlisted")
+    t.restart()
+    await t.tick(2, { logoUrl: LOGO })
+    expect(await t.found()).toHaveLength(1)
+  })
+
+  it("does not pick up a launch older than 10 minutes after a restart", async () => {
+    const t = await late()
+    await t.tick(10.5, { logoUrl: LOGO })
+    expect(t.asked).toEqual([])
+  })
+
+  it("is started by the services of the sentrylauncher platform", async () => {
+    const t = await late()
+    const services = await startSourceServices(
+      { names: ["sentrylauncher"], groups: ["sentrylauncher"], openSea: false, nftx: false },
+      {
+        env: {},
+        sql: t.sql,
+        store: createStore(t.sql),
+        chain: t.chain,
+        log: () => {},
+        report: () => {},
+        fetch: (async () =>
+          Response.json({
+            data: { tokens: [{ address: t.token, logoUrl: LOGO }] },
+          })) as unknown as typeof fetch,
+        now: () => t.launched,
+      },
+    )
+    await expect.poll(t.found).toHaveLength(1)
+    services.stop()
+  })
+
+  it("keeps the event through a rollback", async () => {
+    const t = await late()
+    await t.tick(1, { logoUrl: LOGO })
+    await t.sql`update indexer.events set block = block + 5 where type = 'launchpad.details'`
+    await t.rollback(t.f.blockNumber)
+    expect(await t.found()).toMatchObject([{ blockNumber: t.f.blockNumber.toString() }])
   })
 })

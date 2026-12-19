@@ -486,7 +486,14 @@ export type SentrylauncherFixture = {
   logs: ChainLog[]
   sender: Address
   /** Every token the transaction launches or makes a pool for, read at its block. */
-  tokens: { token: Address; totalSupply: bigint; name: string | null; symbol: string | null }[]
+  tokens: {
+    token: Address
+    totalSupply: bigint
+    name: string | null
+    symbol: string | null
+    /** A V5 token's answer from the fee schedule contract. */
+    schedule?: { recipient: Address; bps: bigint; extra: bigint }[]
+  }[]
 }
 
 export function loadSentrylauncherFixture(name: string): SentrylauncherFixture {

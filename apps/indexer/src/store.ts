@@ -1,5 +1,5 @@
 import type { PostgresError, Sql } from "@ink-indexer/db"
-import type { NftEvent } from "@ink-indexer/events"
+import type { LaunchDetailsEvent, NftEvent } from "@ink-indexer/events"
 import type postgres from "postgres"
 import type { Hash } from "viem"
 import { UnconfirmedAboveHeadError } from "./errors"
@@ -164,7 +164,7 @@ export function createStore(sql: Sql) {
     },
 
     /**
-     * Events with no transaction (synthetic `os:` or `nft:` ids), stamped with the chain cursor's
+     * Events with no transaction (synthetic `os:`, `nft:` or `launchpad:` ids), stamped with the chain cursor's
      * block and hash and left unconfirmed, so the next `confirm` or `writeBatch` confirms them with
      * the chain rows at that block. Every later chain row is for a higher block, so no confirmed row
      * ever gets a higher id than one of these while it is unconfirmed. `extra` writes state rows in
@@ -174,7 +174,10 @@ export function createStore(sql: Sql) {
      * A backfill beside these writers waits, in `writeBatch`, until its head is past the block of
      * every unconfirmed row, so its confirmed rows never get ids above these.
      */
-    async writeOffchain(rows: { event: NftEvent; sub?: string }[], extra?: TxStep) {
+    async writeOffchain(
+      rows: { event: NftEvent | LaunchDetailsEvent; sub?: string }[],
+      extra?: TxStep,
+    ) {
       await locked(async (tx) => {
         const [cursor] = await tx<{ block: bigint; block_hash: Hash }[]>`
           select block, block_hash from indexer.cursors where source = ${CURSOR_ROW}`
@@ -274,7 +277,8 @@ export function createStore(sql: Sql) {
           update indexer.events
           set block = ${f}, block_hash = ${forkHash}, confirmed = false,
             payload = jsonb_set(payload, '{blockNumber}', to_jsonb(${f}::text))
-          where block > ${f} and (tx_hash like 'os:%' or tx_hash like 'nft:%')`
+          where block > ${f}
+            and (tx_hash like 'os:%' or tx_hash like 'nft:%' or tx_hash like 'launchpad:%')`
         await tx`delete from indexer.events where block > ${f}`
         for (const step of steps) await step(tx)
         await tx`delete from indexer.recent_blocks where number > ${f}`

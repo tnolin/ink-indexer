@@ -18,7 +18,9 @@ export type LaunchPool = {
 export function launchPool(
   at: { poolManager: Address; poolId: Hash; token: Address; txHash?: Hash },
   logs: ChainLog[],
-): { pool: LaunchPool } | { skip: "no-initialize" | "currencies" | "no-liquidity" } {
+):
+  | { pool: LaunchPool; sqrtPriceX96: bigint }
+  | { skip: "no-initialize" | "currencies" | "no-liquidity" } {
   const decoded = logs
     .filter(
       (l) =>
@@ -34,6 +36,7 @@ export function launchPool(
   const range = decoded.find((d) => d.kind === "modifyLiquidity" && d.liquidityDelta > 0n)
   if (range?.kind !== "modifyLiquidity") return { skip: "no-liquidity" }
   return {
+    sqrtPriceX96: init.sqrtPriceX96,
     pool: {
       quoteAsset: tokenIsCurrency0 ? init.currency1 : init.currency0,
       tokenIsCurrency0,

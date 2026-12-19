@@ -16,8 +16,10 @@ import {
   SENTRYLAUNCHER_TOPICS,
   SENTRYLAUNCHER_V4_FACTORY,
   SENTRYLAUNCHER_V5_FACTORY,
+  sentrylauncherFeeBps,
   sentrylauncherLaunchEvent,
   UNISWAP_V4_POOL_MANAGER,
+  ZERO_ADDRESS,
 } from "../src/index"
 import { loadSentrylauncherFixture, type SentrylauncherFixture } from "./fixtures"
 
@@ -176,6 +178,7 @@ describe("launchPool", () => {
   ] as const)("%s: quote, hook and ticks", (name, quoteAsset, hook, tickLower, tickUpper) => {
     const { f, d, poolManager, txHash } = at(name)
     expect(launchPool({ poolManager, poolId: d.poolId, token: d.token, txHash }, f.logs)).toEqual({
+      sqrtPriceX96: expect.any(BigInt),
       pool: { quoteAsset, tokenIsCurrency0: d.token < quoteAsset, hook, tickLower, tickUpper },
     })
   })
@@ -187,6 +190,7 @@ describe("launchPool", () => {
     const logs = [...init.logs, ...liquidity.logs]
     const pool = { poolManager: UNISWAP_V4_POOL_MANAGER, poolId, token }
     expect(launchPool(pool, logs)).toEqual({
+      sqrtPriceX96: 37124200607452379828903039757164n,
       pool: {
         quoteAsset: WETH,
         tokenIsCurrency0: false,
@@ -225,7 +229,15 @@ describe("sentrylauncherLaunchEvent", () => {
     const t = f.tokens[0]!
     const event = sentrylauncherLaunchEvent(
       { ...d, poolManager },
-      { pool: r.pool, supply: t.totalSupply, name: t.name, ticker: t.symbol, metadata: null },
+      {
+        pool: r.pool,
+        sqrtPriceX96: r.sqrtPriceX96,
+        supply: t.totalSupply,
+        name: t.name,
+        ticker: t.symbol,
+        feeBps: null,
+        metadata: null,
+      },
       { txHash: f.txHash, logIndex: log.logIndex, blockNumber: f.blockNumber, blockTimestamp: 7 },
     )
     expect(event).toEqual({
@@ -254,6 +266,8 @@ describe("sentrylauncherLaunchEvent", () => {
       poolManager,
       customHook: false,
       hookModules: null,
+      feeBps: null,
+      startMarketCap: expect.any(String),
     })
   })
 })
@@ -320,5 +334,24 @@ describe("parseSentrylauncherToken", () => {
   it("gives null for anything that is not a token object", () => {
     for (const v of [null, 7, "x", [], {}, { address: "0x12" }])
       expect(parseSentrylauncherToken(v)).toBeNull()
+  })
+})
+
+describe("sentrylauncherFeeBps", () => {
+  const share = (bps: bigint) => ({ recipient: ZERO_ADDRESS, bps, extra: 0n })
+
+  it.each([
+    ["rekt", 1_000],
+    ["nicholas", 100],
+  ])("sums the recorded schedule of %s", (name, total) => {
+    const [token] = loadSentrylauncherFixture(name).tokens
+    expect(sentrylauncherFeeBps(token!.schedule)).toBe(total)
+  })
+
+  it("is null for a failed or empty answer and above 10,000 (synthetic)", () => {
+    expect(sentrylauncherFeeBps(undefined)).toBeNull()
+    expect(sentrylauncherFeeBps([])).toBeNull()
+    expect(sentrylauncherFeeBps([share(9_000n), share(1_001n)])).toBeNull()
+    expect(sentrylauncherFeeBps([share(9_000n), share(1_000n)])).toBe(10_000)
   })
 })
