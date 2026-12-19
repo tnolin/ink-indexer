@@ -160,6 +160,7 @@ try {
         report: reporter,
         pools,
         ipfs: { gateway: ipfs.hookit },
+        api: fetch,
         blockReads,
       }),
       sentrylauncherSource({

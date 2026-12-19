@@ -252,6 +252,9 @@ export function loadCalamariFixture(name: CalamariFixtureName): CalamariFixture 
 
 /** Transactions recorded with `capture-fixture.ts --topics hookit`. */
 export const HOOKIT_FIXTURES = [
+  "hookit-v3-idiv-launch",
+  "hookit-v3-inkat-launch",
+  "hookit-v3-wolf-launch",
   "hookit-hkt-launch",
   "hookit-hkt-first-swap",
   "hookit-hkt-sell",

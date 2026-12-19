@@ -11,6 +11,10 @@ export const hookitEventsAbi = parseAbi([
   HOOKIT_EVENTS.sold,
   HOOKIT_EVENTS.drop,
   HOOKIT_EVENTS.graduated,
+  HOOKIT_EVENTS.v3Launched,
+  HOOKIT_EVENTS.v3Market,
+  HOOKIT_EVENTS.v3Configured,
+  HOOKIT_EVENTS.pluginsAttached,
 ])
 
 /** The bonding factory's per-launch record. */

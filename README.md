@@ -78,6 +78,11 @@ Events use schema version 2 ([ADR 0034](docs/adr/0034-events-schema-version-2.md
 - Master factory: [`0x670415f86826912e1dd167a41650da1a02aae7d6`](https://explorer.inkonchain.com/address/0x670415f86826912e1dd167a41650da1a02aae7d6) (pools from launch, one per market)
 - Master factory: [`0x4c19f35350bea820837f16a0fc6c595905582d9f`](https://explorer.inkonchain.com/address/0x4c19f35350bea820837f16a0fc6c595905582d9f) (pools from launch, one per market)
 - Master factory: [`0xbc12e28d34e9d7da1a11f10ba98090fcfe7bd00f`](https://explorer.inkonchain.com/address/0xbc12e28d34e9d7da1a11f10ba98090fcfe7bd00f) (pools from launch, one per market)
+- V3 factory: [`0x8098ed381d8145682618eb2de779db0d06d4050a`](https://explorer.inkonchain.com/address/0x8098ed381d8145682618eb2de779db0d06d4050a) (pools from launch, one per market)
+- V3 factory: [`0xd05462d4824a7dc6c7a31f13d6babe84687461ce`](https://explorer.inkonchain.com/address/0xd05462d4824a7dc6c7a31f13d6babe84687461ce) (pools from launch, one per market)
+- V3 factory: [`0xa770fdc230ac498563279d00d0519ece7b04f109`](https://explorer.inkonchain.com/address/0xa770fdc230ac498563279d00d0519ece7b04f109) (pools from launch, one per market)
+- V3 factory: [`0xbab638339a6793f8f7183bd70f7ab02ce825c01a`](https://explorer.inkonchain.com/address/0xbab638339a6793f8f7183bd70f7ab02ce825c01a) (pools from launch, one per market)
+- V3 factory: [`0x30889b9cfd9adcdd1af95eba34efce855ed55a97`](https://explorer.inkonchain.com/address/0x30889b9cfd9adcdd1af95eba34efce855ed55a97) (pools from launch, one per market)
 - Classic factory: [`0x34bd9dec982167036a12ddf6ed2e7d71d5113dd6`](https://explorer.inkonchain.com/address/0x34bd9dec982167036a12ddf6ed2e7d71d5113dd6) (curve, then a pool)
 - Uniswap v4 PoolManager: [`0x360e68faccca8ca495c1b759fd9eee466db9fb32`](https://explorer.inkonchain.com/address/0x360e68faccca8ca495c1b759fd9eee466db9fb32) (holds the Master pools)
 
