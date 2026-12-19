@@ -4,6 +4,14 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## [indexer-v0.12.0] - 2026-12-19
+
+### Added
+
+- Indexer: Hookit V3 launches, their pools and their trades, from five V3 factories. See ADR 0053. Launches made before the upgrade are added with `pnpm backfill --from 64054968 --sources hookit,v4-swaps`.
+- Indexer: a warning when Hookit's API lists a factory the indexer does not know.
+- Indexer: a Hookit launch whose own metadata cannot be read takes its logo, links and description from Hookit's API.
+
 ## [indexer-v0.11.0] - 2026-12-19
 
 ### Added
