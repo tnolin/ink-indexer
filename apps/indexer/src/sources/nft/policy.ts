@@ -208,5 +208,7 @@ export const PRUNE_AT_UTC = { hour: 3, minute: 30 } as const
 export const MINTS_RETENTION_S = 8 * 86400
 /** `nft_sales` rows are kept this long (by block). */
 export const SALES_RETENTION_S = 90 * 86400
+/** `nft.listing` rows of `indexer.events` are kept this long after they were written (ADR 0055). */
+export const LISTING_EVENTS_RETENTION_MS = 48 * HOUR_MS
 /** `nft_stats` rows are kept this long. */
 export const STATS_RETENTION_MS = 8 * DAY_MS
