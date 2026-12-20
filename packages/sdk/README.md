@@ -1,17 +1,30 @@
 # @ink-indexer/sdk
 
-Decoders, curve math and event builders for InkyPump V2 on Ink. Works with any viem client and your own RPC. MIT licensed.
+Decoders, curve and pool math, and state readers for Ink launchpads and NFT marketplaces. Works with any [viem](https://viem.sh) client. MIT licensed.
 
-```ts
-import { decodeLog, LOG_TOPICS, curveValue, progressBps } from "@ink-indexer/sdk"
+## Decoders
 
-const d = decodeLog(log) // { kind: "trade", side: "buy", sold, price, ... } or null
+Each decoder takes a log and returns a typed event.
+
+| Platform | Decoder |
+| --- | --- |
+| Hookit.fun | `decodeHookitLog` |
+| Sentry | `decodeSentrylauncherLog` |
+| OpenSea | `decodeOrderFulfilled`, `decodeSeaDropLog` |
+| NFTX | `decodeNftxLog`, `decodeCcaLog` |
+| Chimera | `decodeChimeraCampaign` |
+| Tsunami | `decodeTsunamiLog` |
+| ink.fun | `decodeInkfunLog` |
+| InkyPump | `decodeLog` |
+| NFT mints and transfers | `decodeNftTransfers` |
+| Uniswap v4 swaps | `decodeSwap` |
+
+Contract addresses and event topics are exported as constants, such as `HOOKIT_MASTER_FACTORIES` and `HOOKIT_LOG_TOPICS`.
+
+## Example
+
+[`examples/decode-launches.ts`](../../examples/decode-launches.ts) prints recent Sentry launches:
+
+```sh
+pnpm tsx examples/decode-launches.ts
 ```
-
-- `decodeLog(log)`: decodes `LaunchCreated`, `LaunchMetadata`, `Trade` and `LaunchFinalized` from any InkyPump V2 hook, plus the xStocks factory's hook-created event.
-- `NATIVE_HOOKS`, `XSTOCKS_FACTORIES`, `LOG_TOPICS`, `INKYPUMP_START_BLOCK`: where and what to listen to.
-- `curveValue`, `curvePrice`, `progressBps`, `soldBps`, `marketCap`: curve math. See `docs/adr/0011-progress-from-curve.md`.
-- `readLaunchStates`, `readTotalSupplies`, `readErc20Meta`: multicall readers.
-- `launchEvent`, `tradeEvent`, `bondEvent`: build `@ink-indexer/events` payloads.
-
-See [`examples/decode-launches.ts`](../../examples/decode-launches.ts) for a runnable script.

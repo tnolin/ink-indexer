@@ -4,6 +4,11 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+### Changed
+
+- Docs: shorter README with a diagram and links to each platform; contract addresses are in `docs/contracts.md`.
+- SDK: the README lists the decoder for each platform, and `examples/decode-launches.ts` prints Sentry launches.
+
 ## [indexer-v0.13.0] - 2026-12-19
 
 ### Added
@@ -39,7 +44,6 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 - Indexer: swaps and burns are read with a fixed number of `eth_getLogs` requests, however many pools are registered. See ADR 0051.
 - Indexer log: a transport taken out of rotation after connection errors now logs "RPC connection error; transport suspended" with the field `suspendedMs` (was "transport benched" and `benchedMs`).
-- README: contract addresses moved to a Contracts section with explorer links; shorter sections.
 
 ### Upgrading
 

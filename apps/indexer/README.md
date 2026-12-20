@@ -15,15 +15,16 @@ Follows Ink mainnet and writes InkyPump V2 launches, curve trades, bonds and Uni
 
 | Name | What it backfills |
 | --- | --- |
-| `inkypump` | InkyPump launches, curve trades and bonds |
-| `inkfun` | ink.fun launches, curve trades and migrations |
-| `tsunami` | Tsunami launches, curve trades and graduations |
 | `hookit` | Hookit launches, Classic curve trades and graduations |
-| `v4-swaps` | Swaps in the Uniswap v4 pools of tokens in the pool registry, and transfers of those tokens to the dead address and, for Hookit tokens, to the zero address |
+| `sentrylauncher` | Sentry V4 and V5 launches and their pools |
 | `nft-mints` | ERC-721 and ERC-1155 mints and burns, SeaDrop logs |
 | `nft-sales` | Seaport sales |
-| `nft-launches` | Chimera campaigns, their tokens and their pools |
 | `nftx` | NFTX collections, pool prices, sales, listings and auctions |
+| `nft-launches` | Chimera campaigns, their tokens and their pools |
+| `tsunami` | Tsunami launches, curve trades and graduations |
+| `inkfun` | ink.fun launches, curve trades and migrations |
+| `inkypump` | InkyPump launches, curve trades and bonds |
+| `v4-swaps` | Swaps in the Uniswap v4 pools of tokens in the pool registry, and transfers of those tokens to the dead address and, for Hookit and Sentry tokens, to the zero address |
 
 The other commands:
 
@@ -34,7 +35,7 @@ The other commands:
 `backfill` can run beside `start`. Each of its writes reads the chain head, confirms the rows below it and waits while a row it cannot confirm yet is below it, so readers of `where confirmed and id > $1` see every row in order.
 
 - **One rule.** The platform (a name in `INDEXER_SOURCES`, such as `tsunami`) stays out of `INDEXER_SOURCES` while its own backfill runs. `start` follows only the curves and pools it loaded when it started, so a live platform would drop the trades of curves the backfill registers after that, and a reload after a failed batch would load history only as far as the backfill has got.
-- **Overlap.** The backfill's source groups (`--sources`, such as `tsunami` and `v4-swaps`) may overlap what `start` writes: duplicate rows are dropped, the ath only rises, a dead balance is written only for a newer block, and `start` reads the dead balance (and, for a Hookit token, the total supply) of a token again when it starts following it.
+- **Overlap.** The backfill's source groups (`--sources`, such as `tsunami` and `v4-swaps`) may overlap what `start` writes: duplicate rows are dropped, the ath only rises, a dead balance is written only for a newer block, and `start` reads the dead balance (and, for a Hookit or Sentry token, the total supply) of a token again when it starts following it.
 - **Hand-over.** Give the backfill a `--to` at or below the live cursor. When it is done, stop `start`, run `backfill --from <to + 1> --to <cursor block>` for the last blocks, add the platform to `INDEXER_SOURCES` and start again (ADR 0038).
 - **Refused blocks.** A backfill that is refused a block the endpoint has not served yet retries it with a growing wait. After 10 minutes on one block it exits with code 1 and prints the `--from`, `--to` and `--sources` to resume with.
 - **Load.** It logs the per-endpoint `rpc calls` summary like `start`, and `--block-reads` lowers the load on the endpoints.
@@ -45,14 +46,14 @@ When the database refuses one source's rows as bad data (a data exception or an 
 
 - **Records.** Each skip and pause is a row in `indexer.quarantine` with the source, the kind (`skip` or `pause`), the mode (`live` or `backfill`), the first and last block, the SQLSTATE, the database message, the sources a replay covers and `cleared_at`. The log line and the error report for each row carry the replay steps.
 - **Replaying `inkypump`, `v4` or `nft`.** Run `pnpm backfill --from <first block> --to <last block> --sources <replay sources>` beside `start`. For `inkypump`, also run `pnpm backfill --from <first block> --to <a block at or below the live cursor> --sources v4-swaps`.
-- **Replaying `inkfun`, `tsunami`, `hookit` or `nftx`.** These sources follow only the curves or collections they loaded, so the replay runs to the cursor:
+- **Replaying `inkfun`, `tsunami`, `hookit`, `sentrylauncher` or `nftx`.** These sources follow only the curves or collections they loaded, so the replay runs to the cursor:
   1. Run `pnpm backfill --from <first block> --to <a block at or below the live cursor> --sources <replay sources>` beside `start`.
   2. Stop `start`.
   3. Run `pnpm backfill --from <that --to + 1> --to <the cursor block> --sources <replay sources>`.
   4. Run `start` again.
 - **Handling a pause.** Deploy the fixed release (the source stays paused through the restart), run the same backfill beside `start`, stop `start`, run the final `pnpm backfill` to the cursor block, run `pnpm quarantine clear <source>` and start again.
-- **`pnpm quarantine clear <source>`.** It takes `inkypump`, `inkfun`, `tsunami`, `hookit`, `v4`, `nft` or `nftx`, lifts that source's open live pause and logs `quarantine cleared` with the pause's first block and creation time, or `no open pause`. Skips and backfill rows are not touched.
-- **Backfill rows.** A backfill records its own rows too: a skip or a source left out of the run, with the blocks it missed. Those rows are resume notes. A skip of a source that follows only what it loaded (`inkfun`, `tsunami`, `hookit`, `nftx`), and a skip of InkyPump (recorded with `inkypump,v4-swaps` for its pool swaps), records the range through the end of the backfill. A skip of `v4` or `nft` records the skipped span. The line `resume with pnpm backfill --from <first block> --to <last block> --sources <replay sources>` is the command that covers them.
+- **`pnpm quarantine clear <source>`.** It takes `inkypump`, `inkfun`, `tsunami`, `hookit`, `sentrylauncher`, `v4`, `nft` or `nftx`, lifts that source's open live pause and logs `quarantine cleared` with the pause's first block and creation time, or `no open pause`. Skips and backfill rows are not touched.
+- **Backfill rows.** A backfill records its own rows too: a skip or a source left out of the run, with the blocks it missed. Those rows are resume notes. A skip of a source that follows only what it loaded (`inkfun`, `tsunami`, `hookit`, `sentrylauncher`, `nftx`), and a skip of InkyPump (recorded with `inkypump,v4-swaps` for its pool swaps), records the range through the end of the backfill. A skip of `v4` or `nft` records the skipped span. The line `resume with pnpm backfill --from <first block> --to <last block> --sources <replay sources>` is the command that covers them.
 
 Under a supervisor (systemd, launchd, a container) run the entry point directly, from the repository root, so signals reach the process and the exit code is the process's own. `--env-file` fails if `.env` is missing (`pnpm start` tolerates that):
 
@@ -60,20 +61,35 @@ Under a supervisor (systemd, launchd, a container) run the entry point directly,
 
 Environment variables. All are optional except `DATABASE_URL`. An invalid value is logged as a warning and its default is used.
 
-| Name | Default | Meaning |
+| Variable | Description |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string. Required. |
+| `INK_RPC_WS_URLS` | RPC endpoints, comma-separated. Defaults to Ink's public endpoints. |
+| `LOG_LEVEL` | Minimum log level. Default `info`. |
+| `SENTRY_DSN` | [sentry.io](https://sentry.io) DSN for fatal and stall exits and for warnings about launches that cannot be indexed in full. Empty turns error reporting off. |
+| `SENTRY_RELEASE` | Release name reported to sentry.io, normally the deployed git tag. |
+| `INDEXER_SOURCES` | Platforms to run, comma-separated. Defaults to all. An unknown or repeated name stops the start. |
+| `OPENSEA_API_KEY` | OpenSea API key. Without it, only the chain sources run. |
+| `OPENSEA_REQUESTS_PER_HOUR` | Hourly request budget, shared by every process using the key. Default 500. |
+| `OPENSEA_MIN_INTERVAL_MS` | Shortest gap between two requests on the key. Default 300. |
+| `NFT_HISTORY_START_BLOCK` | Block the mint backfill started from. Defaults to the first stored mint. |
+| `TICK_MIN_INTERVAL_MS` | Shortest time between the starts of two live ticks, 0 to 60000. Default 0. |
+| `IPFS_GATEWAY` | HTTPS origin of the gateway for ink.fun metadata and images. |
+| `TSUNAMI_IPFS_GATEWAY` | HTTPS origin of the gateway for Tsunami metadata. |
+| `HOOKIT_IPFS_GATEWAY` | HTTPS origin of the gateway for Hookit metadata. |
+
+The default gateways are listed in [`.env.example`](../../.env.example). `backfill` without `--sources` covers the enabled platforms.
+
+| Platform | `INDEXER_SOURCES` | Backfill names |
 | --- | --- | --- |
-| `DATABASE_URL` | none (required) | The Postgres connection string |
-| `INK_RPC_WS_URLS` | the Ink defaults | Comma-separated RPC endpoints |
-| `LOG_LEVEL` | `info` | The minimum log level |
-| `INDEXER_SOURCES` | all seven platforms | The platforms to run, comma-separated: `inkypump` (includes `v4-swaps`), `opensea`, `chimera` (Chimera campaigns, tokens and pools: `nft-launches` and `v4-swaps`), `inkfun` (also includes `v4-swaps`), `tsunami` (also includes `v4-swaps`), `hookit` (also includes `v4-swaps`), `nftx` (NFTX collections, pool prices, sales, listings and floor-token auctions). An unknown or repeated name stops the start. `backfill` without `--sources` covers the enabled platforms |
-| `IPFS_GATEWAY` | `https://cracker.mypinata.cloud` | HTTPS origin of the IPFS gateway for ink.fun token metadata and images |
-| `TSUNAMI_IPFS_GATEWAY` | `https://burning-aqua-planarian.myfilebase.com` | HTTPS origin of an IPFS gateway for Tsunami token metadata |
-| `HOOKIT_IPFS_GATEWAY` | `https://ipfs.filebase.io` | HTTPS origin of an IPFS gateway for Hookit token metadata |
-| `OPENSEA_API_KEY` | empty | Empty runs the chain sources only, after one warning |
-| `OPENSEA_REQUESTS_PER_HOUR` | 500 | Shared by every process using the key |
-| `OPENSEA_MIN_INTERVAL_MS` | 300 | The shortest gap between two requests on the key |
-| `NFT_HISTORY_START_BLOCK` | the first stored mint | Where the mint backfill started |
-| `TICK_MIN_INTERVAL_MS` | 0 | The least time between the starts of two live ticks, up to 60000 |
+| Hookit.fun | `hookit` | `hookit`, `v4-swaps` |
+| Sentry | `sentrylauncher` | `sentrylauncher`, `v4-swaps` |
+| OpenSea | `opensea` | `nft-mints`, `nft-sales` |
+| NFTX | `nftx` | `nftx` |
+| Chimera | `chimera` | `nft-launches`, `v4-swaps` |
+| Tsunami | `tsunami` | `tsunami`, `v4-swaps` |
+| ink.fun | `inkfun` | `inkfun`, `v4-swaps` |
+| InkyPump | `inkypump` | `inkypump`, `v4-swaps` |
 
 The NFTX source follows its contracts from the block they were deployed at and needs no setting. Collection names in NFTX's web addresses come from its public API, at most three lookups per batch; a failed lookup is retried after five minutes and never stops ingestion.
 
