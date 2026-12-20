@@ -3,6 +3,7 @@ import type { Logger } from "../../log"
 import { CURSOR_ROW } from "../../store"
 import {
   BLOCK_S,
+  LISTING_EVENTS_RETENTION_MS,
   MINTS_RETENTION_S,
   PRUNE_AT_UTC,
   RANK_CACHE_MS,
@@ -18,19 +19,22 @@ export type PruneCounts = {
   nft_stats: number
   nft_listing_state: number
   nft_ranks: number
+  listing_events: number
 }
 
 /**
- * Deletes the NFT rows past their retention and returns how many went from each table:
+ * Deletes the NFT rows past their retention and returns how many of each were deleted:
  * - `nft_mints`, `nft_burns` and `nft_seadrop_mints` more than 8 days of blocks below the chain
  *   cursor, and `nft_sales` more than 90 days below it (the rows carry blocks, not times; with no
  *   cursor yet they are kept);
  * - `nft_stats` polled more than 8 days ago;
  * - `nft_listing_state` rows that have expired (an expired row is replaced by the next listing
  *   anyway, so deleting it changes nothing);
- * - `nft_ranks` fetched 7 days ago or more (no longer valid).
+ * - `nft_ranks` fetched 7 days ago or more (no longer valid);
+ * - `nft.listing` rows of `indexer.events` written more than 48 hours ago. No other event type is
+ *   deleted.
  *
- * shortcut: each table is pruned in one statement, so the first run after a long backfill can
+ * shortcut: each kind of row is deleted in one statement, so the first run after a long backfill can
  * delete millions of rows at once (a daily run deletes about a day's worth). Delete in batches by
  * block if that run holds locks too long.
  *
@@ -59,6 +63,9 @@ export async function pruneNft(sql: Sql, now: Date): Promise<PruneCounts> {
       .count,
     nft_ranks: (
       await sql`delete from indexer.nft_ranks where fetched_at <= ${new Date(t - RANK_CACHE_MS)}`
+    ).count,
+    listing_events: (
+      await sql`delete from indexer.events where type = 'nft.listing' and created_at < ${new Date(t - LISTING_EVENTS_RETENTION_MS)}`
     ).count,
   }
 }

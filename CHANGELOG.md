@@ -4,10 +4,18 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## [indexer-v0.13.1] - 2026-12-21
+
 ### Changed
 
+- Indexer: `nft.listing` events are deleted 48 hours after they are written. Other events are kept. See ADR 0055.
 - Docs: shorter README with a diagram and links to each platform; contract addresses are in `docs/contracts.md`.
 - SDK: the README lists the decoder for each platform, and `examples/decode-launches.ts` prints Sentry launches.
+
+### Upgrading
+
+- The first prune of a large database can take a while.
+- The deleted rows leave free space inside `indexer.events`. `vacuum full indexer.events` returns it to the disk, but locks the table while it runs.
 
 ## [indexer-v0.13.0] - 2026-12-19
 

@@ -88,7 +88,45 @@ const column = async (table: string, col: string) =>
     (r) => r.v as string,
   )
 
+const HOUR_MS = 3_600_000
+const LISTING_CUT = NOW - 48 * HOUR_MS
+
+/** Rows of `indexer.events` with only the columns the prune reads; `os:` hashes are OpenSea Stream rows. */
+async function seedEvents() {
+  const rows: [string, string, number][] = [
+    ["nft.listing", "os:past", LISTING_CUT - 1],
+    ["nft.listing", "os:inside", LISTING_CUT],
+    ["nft.listing", tx(1n), LISTING_CUT - 1],
+    ["nft.listing", tx(2n), LISTING_CUT + 1],
+    ["nft.sale", "os:sale", NOW - 90 * DAY_MS],
+    ["nft.mint", tx(3n), NOW - 90 * DAY_MS],
+    ["launchpad.launch", tx(4n), NOW - 90 * DAY_MS],
+    ["launchpad.swap", tx(5n), NOW - 90 * DAY_MS],
+  ]
+  for (const [type, hash, at] of rows)
+    await sql`insert into indexer.events ${sql({
+      type,
+      entity: C,
+      payload: sql.json({}),
+      block: "1",
+      block_hash: tx(1n),
+      tx_hash: hash,
+      log_index: 0,
+      confirmed: true,
+      created_at: new Date(at),
+    })}`
+}
+
 describe("NFT prune", () => {
+  it("deletes only listing events written more than 48 hours ago (synthetic)", async () => {
+    await seedEvents()
+    const deleted = await pruneNft(sql, new Date(NOW))
+    expect(await column("events", "tx_hash")).toEqual(
+      [tx(2n), tx(3n), tx(4n), tx(5n), "os:inside", "os:sale"].sort(),
+    )
+    expect(deleted.listing_events).toBe(2)
+  })
+
   it("prune deletes only rows past each retention", async () => {
     await setCursor(HEAD)
     await seed()
@@ -113,6 +151,7 @@ describe("NFT prune", () => {
       nft_stats: 1,
       nft_listing_state: 2,
       nft_ranks: 2,
+      listing_events: 0,
     })
   })
 

@@ -93,7 +93,7 @@ The default gateways are listed in [`.env.example`](../../.env.example). `backfi
 
 The NFTX source follows its contracts from the block they were deployed at and needs no setting. Collection names in NFTX's web addresses come from its public API, at most three lookups per batch; a failed lookup is retried after five minutes and never stops ingestion.
 
-NFT rows are pruned daily at 03:30 UTC: mints, burns and SeaDrop mints after 8 days, sales after 90 days, stats after 8 days, expired listing state, and ranks after 7 days.
+NFT rows are pruned daily at 03:30 UTC: mints, burns and SeaDrop mints after 8 days, sales after 90 days, stats after 8 days, expired listing state, ranks after 7 days, and `nft.listing` events after 48 hours.
 
 Endpoints:
 

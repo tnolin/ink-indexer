@@ -124,7 +124,7 @@ The indexer owns the `indexer` schema. Everything in it can be rebuilt from the 
 | `nft_stats`, `nft_listing_state`, `nft_ranks`, `nft_accounts` | Floor and stats history, the last listed price per item, cached item ranks, cached creator accounts |
 | `nft_overrides` | Manual verdicts, kinds and max supplies set with `pnpm nft:mark` |
 | `opensea_budget` | The shared OpenSea request budget (ADR 0019) |
-| `events` | id, type, entity, payload (normalized JSON), block, confirmed, tx_hash, log_index, sub |
+| `events` | id, type, entity, payload (normalized JSON), block, confirmed, tx_hash, log_index, sub. `nft.listing` rows are deleted after 48 hours (ADR 0055) |
 | `cursors`, `recent_blocks` | The shared chain cursor, and the last 128 block hashes the reorg check compares |
 | `migrations` | The migrations applied |
 
