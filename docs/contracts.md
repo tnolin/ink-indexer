@@ -13,7 +13,20 @@ The contracts ink-indexer reads on Ink mainnet (chain ID 57073).
 | DN404 factory | [`0x670415f86826912e1dd167a41650da1a02aae7d6`](https://explorer.inkonchain.com/address/0x670415f86826912e1dd167a41650da1a02aae7d6) |
 | URC-5 factory | [`0x4c19f35350bea820837f16a0fc6c595905582d9f`](https://explorer.inkonchain.com/address/0x4c19f35350bea820837f16a0fc6c595905582d9f) |
 | URC-5 404 factory | [`0xbc12e28d34e9d7da1a11f10ba98090fcfe7bd00f`](https://explorer.inkonchain.com/address/0xbc12e28d34e9d7da1a11f10ba98090fcfe7bd00f) |
+| V3 factory 1 | [`0x8098ed381d8145682618eb2de779db0d06d4050a`](https://explorer.inkonchain.com/address/0x8098ed381d8145682618eb2de779db0d06d4050a) |
+| V3 factory 2 | [`0xd05462d4824a7dc6c7a31f13d6babe84687461ce`](https://explorer.inkonchain.com/address/0xd05462d4824a7dc6c7a31f13d6babe84687461ce) |
+| V3 factory 3 | [`0xa770fdc230ac498563279d00d0519ece7b04f109`](https://explorer.inkonchain.com/address/0xa770fdc230ac498563279d00d0519ece7b04f109) |
+| V3 factory 4 | [`0xbab638339a6793f8f7183bd70f7ab02ce825c01a`](https://explorer.inkonchain.com/address/0xbab638339a6793f8f7183bd70f7ab02ce825c01a) |
+| V3 factory 5 | [`0x30889b9cfd9adcdd1af95eba34efce855ed55a97`](https://explorer.inkonchain.com/address/0x30889b9cfd9adcdd1af95eba34efce855ed55a97) |
 | Classic factory | [`0x34bd9dec982167036a12ddf6ed2e7d71d5113dd6`](https://explorer.inkonchain.com/address/0x34bd9dec982167036a12ddf6ed2e7d71d5113dd6) |
+
+## Sentry
+
+| Contract | Address |
+| --- | --- |
+| V4 launch factory | [`0xcf44b151aee1ef69677f24caded4d2d61b0d45bd`](https://explorer.inkonchain.com/address/0xcf44b151aee1ef69677f24caded4d2d61b0d45bd) |
+| V5 launch factory | [`0x802ee2d4fd825075ca133d406214905033504314`](https://explorer.inkonchain.com/address/0x802ee2d4fd825075ca133d406214905033504314) |
+| Fee schedule | [`0x279b9c78e9d2d64bae92f7eb0ff3519d958eff6c`](https://explorer.inkonchain.com/address/0x279b9c78e9d2d64bae92f7eb0ff3519d958eff6c) |
 
 ## OpenSea
 

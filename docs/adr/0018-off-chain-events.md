@@ -3,6 +3,8 @@
 Date: 2026-10-18
 Status: Accepted
 
+Amended by [0054](0054-sentry-launch-details.md) (2026-12-19): `launchpad:details:<token>` is a third synthetic id, moved by a rollback like the others.
+
 Amended by [0038](0038-backfill-beside-start.md) (2026-11-02): a backfill may run beside `start`. Its writes read a fresh head, confirm the rows below it and wait while an unconfirmed row is below them, so the last sentence of the Locks paragraph no longer applies.
 
 ## Context

@@ -8,11 +8,14 @@ import {
   classicProgressBps,
   classicState,
   decodeHookitLog,
+  HOOKIT_ANTI_MEV_MODULE_ID,
   HOOKIT_BONDING_FACTORY,
   HOOKIT_GRADUATED_FEE_HOOK,
   HOOKIT_GRADUATED_TICK_SPACING,
   HOOKIT_LOG_TOPICS,
   HOOKIT_MASTER_FACTORIES,
+  HOOKIT_TOPICS,
+  HOOKIT_V3_FACTORIES,
   type HookitLog,
   hookitBondEvent,
   hookitClassicLaunchEvent,
@@ -40,6 +43,7 @@ import type { AthRow, CurveRow, TradeRow } from "../inkypump/index"
 import type { PoolEntry, PoolRegistry } from "../pools"
 import { blockSendersFor, servedAt } from "../senders"
 import { type EventRow, pick, SOURCE_GROUPS, type Source } from "../source"
+import { fetchHookitFactories, fetchHookitLaunch } from "./api"
 import { curvesToRefresh, loadCurves, loadHooks, rollbackRows, writeRows } from "./store"
 
 /** Gateways rate-limit, so a span of many launches fetches this many documents at a time. */
@@ -48,6 +52,16 @@ const METADATA_CONCURRENCY = 4
 const LAUNCH_READS = 4
 /** Unknown emitters named in a warning; past this one warning says there are more. */
 const MAX_WARNED = 1_000
+const FACTORY_CHECK_MS = 3_600_000
+/** `BitmaskConfig`'s Anti-MEV bit. */
+const ANTI_MEV_BIT = 1n << 2n
+const V3_TOPICS: ReadonlySet<string> = new Set([
+  HOOKIT_TOPICS.v3Launched,
+  HOOKIT_TOPICS.v3Market,
+  HOOKIT_TOPICS.v3Configured,
+])
+const isTrustedFactory = (a: Address) =>
+  HOOKIT_MASTER_FACTORIES.has(a) || HOOKIT_V3_FACTORIES.has(a) || a === HOOKIT_BONDING_FACTORY
 
 type Of<K extends HookitLog["kind"]> = Extract<HookitLog, { kind: K }>
 type Master = Of<"masterLaunched">
@@ -127,7 +141,9 @@ export type HookitDeps = {
   ipfs: { gateway: string; fetch?: typeof fetch }
   /** Block-sender reads a backfill span keeps in flight; tests lower it. */
   blockReads?: number
-  /** The clock the dropped-log warning limit reads; tests inject one. */
+  /** Fetches Hookit's API. Without it the API is not used. */
+  api?: typeof fetch
+  /** The clock the dropped-log warning limit and the factory check read; tests inject one. */
   now?: () => number
 }
 
@@ -157,6 +173,7 @@ type Group = {
   markets: Map<number, Of<"market">>
   configured?: Of<"configured">
   devBuy?: Of<"devBuy">
+  v3Configured?: Of<"v3Configured">
 }
 
 const groupKey = (log: ChainLog, launchId: bigint) =>
@@ -180,7 +197,7 @@ export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
     source: "hookit",
     logger,
     topics: HOOKIT_LOG_TOPICS,
-    trusted: (a) => HOOKIT_MASTER_FACTORIES.has(a) || a === HOOKIT_BONDING_FACTORY,
+    trusted: isTrustedFactory,
     report,
     now: deps.now,
   })
@@ -206,6 +223,35 @@ export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
     })
   }
 
+  const unlisted = new Set<Address>()
+  let factoriesCheckedAt: number | null = null
+
+  /** Reports each factory Hookit lists that the indexer does not read, once. */
+  async function checkFactories(api: typeof fetch) {
+    const factories = await fetchHookitFactories(api)
+    if (factories === null) logger("warn", "Hookit's launch list could not be read")
+    for (const factory of factories ?? []) {
+      if (isTrustedFactory(factory) || unlisted.has(factory) || unlisted.size >= MAX_WARNED)
+        continue
+      unlisted.add(factory)
+      logger("warn", "Hookit lists a factory the indexer does not know", { factory })
+      report.warn("Hookit lists a factory the indexer does not know", { factory })
+    }
+  }
+
+  /**
+   * The factories that may emit this log. `DevBuyExecuted` has one signature in both generations,
+   * and a `PluginsAttached` is matched to its launch's hook later.
+   */
+  function mayEmit(log: ChainLog, d: HookitLog): boolean {
+    if (d.kind === "plugins") return true
+    if (V3_TOPICS.has(log.topics[0]!)) return HOOKIT_V3_FACTORIES.has(log.address)
+    if (d.kind === "devBuy" && HOOKIT_V3_FACTORIES.has(log.address)) return true
+    return MASTER_KINDS.has(d.kind)
+      ? HOOKIT_MASTER_FACTORIES.has(log.address)
+      : log.address === HOOKIT_BONDING_FACTORY
+  }
+
   /** Keeps logs from the emitter that may emit them, in order. */
   function trust(logs: ChainLog[]): Item[] {
     const items: Item[] = []
@@ -215,12 +261,14 @@ export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
         dropped(log)
         continue
       }
-      const trusted = MASTER_KINDS.has(d.kind)
-        ? HOOKIT_MASTER_FACTORIES.has(log.address)
-        : log.address === HOOKIT_BONDING_FACTORY
-      if (trusted) items.push({ log, d })
+      if (mayEmit(log, d)) items.push({ log, d })
       // Names like Bought and Sold are common, so only a launch-shaped log is worth a warning.
-      else if (d.kind === "masterLaunched" || d.kind === "classicLaunched") warnUnknown(log)
+      else if (
+        d.kind === "masterLaunched" ||
+        d.kind === "v3Launched" ||
+        d.kind === "classicLaunched"
+      )
+        warnUnknown(log)
     }
     return items
   }
@@ -286,7 +334,7 @@ export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
       for (let next = queue.shift(); next; next = queue.shift()) {
         const token = next.d.token
         const uri = reads.get(token)?.uri ?? null
-        const json =
+        let json =
           uri === null
             ? null
             : (inlineJson(uri) ??
@@ -297,6 +345,8 @@ export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
                 launchpad: "hookit",
                 token,
               })))
+        // The launch's own document could not be read, so Hookit's record of it stands in.
+        if (json === null && deps.api) json = await fetchHookitLaunch(token, deps.api)
         out.set(token, json === null ? null : parseHookitMetadata(json, deps.ipfs.gateway))
       }
     }
@@ -357,7 +407,68 @@ export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
     }
   }
 
+  /**
+   * Turns each complete V3 launch into the Master launch the rest of the source handles: ticks and
+   * pair from market 0, fee and modules from its configuration. A V3 factory has no views to read
+   * a missing log back from, so an incomplete launch is left out.
+   */
+  function fromV3(
+    items: Item[],
+    group: (log: ChainLog, launchId: bigint) => Group,
+    plugins: ReadonlyMap<string, number[]>,
+  ): Item[] {
+    return items.flatMap(({ log, d }) => {
+      if (d.kind !== "v3Launched") return [{ log, d }]
+      const g = group(log, d.launchId)
+      const first = g.markets.get(0)
+      if (!g.v3Configured || !first || g.markets.size < d.marketCount) {
+        const fields = { token: d.token, tx: log.transactionHash, factory: log.address }
+        logger("warn", "ignoring Hookit V3 launch without a configuration or market", fields)
+        report.warn("a V3 launch was skipped for want of a configuration or market", fields)
+        return []
+      }
+      const antiMev = [...g.markets.values()].some((m) =>
+        plugins
+          .get(`${log.transactionHash}:${d.hooks}:${m.poolId}`)
+          ?.includes(HOOKIT_ANTI_MEV_MODULE_ID),
+      )
+      const { bitmask, tickSpacing, fee } = g.v3Configured
+      g.configured = {
+        kind: "configured",
+        launchId: d.launchId,
+        bitmask: antiMev ? bitmask | ANTI_MEV_BIT : bitmask,
+        quote: first.quote,
+        tickSpacing,
+        fee,
+      }
+      const master: Master = {
+        kind: "masterLaunched",
+        launchId: d.launchId,
+        token: d.token,
+        creator: d.creator,
+        poolId: d.poolId,
+        hooks: d.hooks,
+        // V3 pools take only hooks from Hookit's registry.
+        customHook: false,
+        tickLower: first.tickLower,
+        tickUpper: first.tickUpper,
+        liquidity: first.liquidity,
+      }
+      return [{ log, d: master }]
+    })
+  }
+
   async function process(input: ChainLog[], live: boolean): Promise<HookitBatch> {
+    const now = (deps.now ?? Date.now)()
+    if (
+      live &&
+      deps.api &&
+      (factoriesCheckedAt === null || now - factoriesCheckedAt >= FACTORY_CHECK_MS)
+    ) {
+      factoriesCheckedAt = now
+      // Not awaited: the check must not delay the tick.
+      void checkFactories(deps.api)
+    }
     const batch: HookitBatch = {
       hooks: [],
       tokens: [],
@@ -384,12 +495,21 @@ export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
       }
       return g
     }
-    const trusted = trust(input)
-    for (const { log, d } of trusted) {
-      if (d.kind === "market") group(log, d.launchId).markets.set(d.index, d)
+    const logs = trust(input)
+    const plugins = new Map<string, number[]>()
+    for (const { log, d } of logs) {
+      if (d.kind === "plugins")
+        plugins.set(`${log.transactionHash}:${log.address}:${d.poolId}`, d.moduleIds)
+      else if (d.kind === "v3Configured") group(log, d.launchId).v3Configured = d
+      else if (d.kind === "market") group(log, d.launchId).markets.set(d.index, d)
       else if (d.kind === "configured") group(log, d.launchId).configured = d
       else if (d.kind === "devBuy") group(log, d.launchId).devBuy = d
     }
+    const trusted = fromV3(
+      logs.filter(({ d }) => d.kind !== "plugins" && d.kind !== "v3Configured"),
+      group,
+      plugins,
+    )
     await configureFromFactory(
       trusted.flatMap(({ log, d }) =>
         d.kind === "masterLaunched" && !group(log, d.launchId).configured ? [{ log, d }] : [],

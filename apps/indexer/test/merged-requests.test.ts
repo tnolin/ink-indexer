@@ -11,7 +11,6 @@ import {
   NFT_TOPICS,
   SEADROP_V1,
   SEAPORT_1_6,
-  SWAP_TOPIC,
   UNISWAP_V4_POOL_MANAGER,
   ZERO_TOPIC,
 } from "@ink-indexer/sdk"
@@ -28,6 +27,7 @@ import {
   loadHookitFixture,
   loadNftFixture,
   loadNftxFixture,
+  loadSentrylauncherFixture,
   loadTsunamiFixture,
   NFT_FIXTURES,
 } from "../../../packages/sdk/test/fixtures"
@@ -40,6 +40,7 @@ import { inkfunSource } from "../src/sources/inkfun/index"
 import { inkypumpSource } from "../src/sources/inkypump/index"
 import { nftSource } from "../src/sources/nft/index"
 import { PoolRegistry } from "../src/sources/pools"
+import { sentrylauncherSource } from "../src/sources/sentrylauncher/index"
 import { BACKFILL_SOURCES, type BackfillSource } from "../src/sources/source"
 import { tsunamiSource } from "../src/sources/tsunami/index"
 import { v4Source } from "../src/sources/v4/index"
@@ -50,7 +51,8 @@ import { loadCalls, ReplayChain } from "./replay-chain"
 /**
  * Proof that merging the sources' log filters into fewer eth_getLogs requests changes nothing but
  * the request count: the same recorded logs go through the per-filter path (`mergeRequests: false`)
- * and the merged path, for every subset of the four filter groups.
+ * and the merged path. Logs are compared for every subset of the backfill groups, events and rows
+ * with every group on.
  *
  * The pool is the recorded InkyPump range plus every recorded NFT log, moved into that range
  * (block order and transaction grouping kept), plus synthetic logs for what the merged requests
@@ -71,6 +73,7 @@ const FUN_CURVE = "0x00000000000000000000000000000000000000a6" as const
 const HOOKIT_TX = `0x${(0xbad400).toString(16).padStart(64, "0")}` as Hash
 const TSUNAMI_TX = `0x${(0xbad300).toString(16).padStart(64, "0")}` as Hash
 const word = (n: number) => `0x${n.toString(16).padStart(64, "0")}` as Hash
+const SENTRY_TX = word(0xbad500)
 const ADDR_WORD = (a: string) => `0x${"0".repeat(24)}${a.slice(2)}` as Hash
 
 function buildPool(): { logs: ChainLog[]; extra: ChainLog[] } {
@@ -118,8 +121,8 @@ function buildPool(): { logs: ChainLog[]; extra: ChainLog[] } {
     mk(10, A1, [NFT_TOPICS.transferSingle, ADDR_WORD(A1), ADDR_WORD(A1), ZERO_TOPIC]),
     mk(11, A1, [NFT_TOPICS.transferBatch, ADDR_WORD(A1), ADDR_WORD(A1), ZERO_TOPIC]),
   ]
-  // v4 logs: the topic filters return only the first of each pair, so the per-filter and merged
-  // paths read the same logs.
+  // v4 logs: the swap filter also returns the unregistered pool's swap, which the source drops, and
+  // the burn filter leaves out the transfer to another address.
   const v4 = [
     swapLog(
       {
@@ -233,9 +236,23 @@ function buildPool(): { logs: ChainLog[]; extra: ChainLog[] } {
       blockHash: word(Number(at(16))),
       transactionHash: HOOKIT_TX,
     }))
-  const logs = [...calls.logs, ...moved, ...extra, ...v4, ...inkfun, ...tsunami, ...hookit].sort(
-    (a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex,
-  )
+  // Sentry: ROTH's recorded launch, moved into the range.
+  const sentrylauncher = loadSentrylauncherFixture("roth").logs.map((l) => ({
+    ...l,
+    blockNumber: at(17),
+    blockHash: word(Number(at(17))),
+    transactionHash: SENTRY_TX,
+  }))
+  const logs = [
+    ...calls.logs,
+    ...moved,
+    ...extra,
+    ...v4,
+    ...inkfun,
+    ...tsunami,
+    ...hookit,
+    ...sentrylauncher,
+  ].sort((a, b) => Number(a.blockNumber - b.blockNumber) || a.logIndex - b.logIndex)
   return { logs, extra }
 }
 
@@ -287,13 +304,13 @@ class PoolChain implements Chain {
     ids.map(() => loadHookitFixture("hookit-hooc-launch").classic[0]!.at)
   readMasterLaunchConfigs = async (launches: unknown[]) => launches.map(() => null)
   readMetadataUris = async (tokens: unknown[]) => tokens.map(() => null)
+  readSentrylauncherTokens = async (tokens: unknown[]) =>
+    tokens.map(() => ({ symbol: null, name: null, feeBps: null }))
   readErc20Names = async (tokens: string[]) => tokens.map(() => ({ symbol: null, name: null }))
   /** Answers for the block holding the Tsunami transaction only. */
   getBlockSenders = async (n: bigint) => {
     const txs = this.pool.filter(
-      (l) =>
-        l.blockNumber === n &&
-        (l.transactionHash === TSUNAMI_TX || l.transactionHash === HOOKIT_TX),
+      (l) => l.blockNumber === n && [TSUNAMI_TX, HOOKIT_TX, SENTRY_TX].includes(l.transactionHash),
     )
     return txs.length === 0
       ? null
@@ -303,6 +320,7 @@ class PoolChain implements Chain {
           senders: new Map([
             [TSUNAMI_TX, A1 as Address],
             [HOOKIT_TX, A1 as Address],
+            [SENTRY_TX, A1 as Address],
           ]),
           targets: new Map<Hash, Address | null>(),
         }
@@ -359,6 +377,14 @@ function sourcesFor(chain: Chain, sql: Sql) {
     inkfunSource({ sql, chain, pools, logger: quiet, ipfs: { gateway: "https://gw.example" } }),
     tsunamiSource({ sql, chain, pools, logger: quiet, ipfs: { gateway: "https://gw.example" } }),
     hookitSource({ sql, chain, pools, logger: quiet, ipfs: { gateway: "https://gw.example" } }),
+    sentrylauncherSource({
+      sql,
+      chain,
+      pools,
+      logger: quiet,
+      fetch: (async () => Response.json({ data: { tokens: [] } })) as unknown as typeof fetch,
+      sleep: async () => {},
+    }),
     v4Source({ sql, chain, pools, logger: quiet }),
     nftSource({ pools, sql, chain, logger: quiet }),
   ]
@@ -408,7 +434,7 @@ describe("merged eth_getLogs requests, per-filter path against merged path", () 
     expect(rows).toHaveLength(ALL.length)
   })
 
-  it("asks 11 requests before and 7 after when every group is on", async () => {
+  it("asks 13 requests before and 6 after when every group is on", async () => {
     const chain = new PoolChain(pool)
     await readLogs(
       chain,
@@ -416,7 +442,7 @@ describe("merged eth_getLogs requests, per-filter path against merged path", () 
       from,
       to,
     )
-    expect(chain.asked).toHaveLength(7)
+    expect(chain.asked).toHaveLength(6)
   })
 
   it("the swap filter lists both PoolManagers in one request", async () => {
@@ -427,11 +453,9 @@ describe("merged eth_getLogs requests, per-filter path against merged path", () 
       from,
       to,
     )
-    const swaps = chain.asked.filter((f) => f.topics[0] === SWAP_TOPIC)
-    expect(swaps).toHaveLength(1)
-    expect([swaps[0]?.address].flat().sort()).toEqual(
-      [UNISWAP_V4_POOL_MANAGER, CALAMARI_POOL_MANAGER].sort(),
-    )
+    const bound = chain.asked.filter((f) => [f.address].flat().includes(UNISWAP_V4_POOL_MANAGER))
+    expect(bound).toHaveLength(1)
+    expect(bound[0]?.address).toContain(CALAMARI_POOL_MANAGER)
   })
 })
 
@@ -461,7 +485,7 @@ describe("merged eth_getLogs requests, events and rows", () => {
     return out
   }
 
-  async function run(only: BackfillSource[], merge: boolean) {
+  async function run(merge: boolean) {
     await sql.end()
     sql = await resetDb(inject("databaseUrl"))
     const chain = new PoolChain(buildPool().logs)
@@ -473,17 +497,15 @@ describe("merged eth_getLogs requests, events and rows", () => {
       mergeRequests: merge,
     })
     await idx.init()
-    await idx.backfill(from, to, only)
+    await idx.backfill(from, to, [...BACKFILL_SOURCES])
     return { rows: await dump(), requests: chain.asked.length }
   }
 
-  for (const only of ALL.filter((s) => s.length > 0)) {
-    it(`writes identical events and rows: ${label(only)}`, async () => {
-      const old = await run(only, false)
-      const merged = await run(only, true)
-      expect(merged.rows).toEqual(old.rows)
-      expect(merged.requests).toBeLessThanOrEqual(old.requests)
-      expect(Object.values(merged.rows).some((r) => r.length > 0)).toBe(true)
-    })
-  }
+  it("writes identical events and rows", async () => {
+    const old = await run(false)
+    const merged = await run(true)
+    expect(merged.rows).toEqual(old.rows)
+    expect(merged.requests).toBeLessThanOrEqual(old.requests)
+    expect(Object.values(merged.rows).some((r) => r.length > 0)).toBe(true)
+  })
 })

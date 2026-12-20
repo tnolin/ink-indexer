@@ -1,7 +1,7 @@
 # 0021. Merged log requests and a call summary
 
 Date: 2026-10-23
-Status: Accepted. Request counts amended by ADR 0033.
+Status: Accepted. Request counts amended by ADR 0033 and [ADR 0051](0051-v4-reads-without-lists.md).
 
 ## Context
 
@@ -18,7 +18,7 @@ Topic positions beyond 0 cannot be ORed across positions, so mints (`from` in to
 
 The only merge that fetches extra logs is the address list. With SeaDrop in it, the Seaport and factory addresses return every event they emit, and the split drops all but `OrderFulfilled` and `CampaignCreated`. Without SeaDrop the topic0 restriction applies and the extra is the cross product of those addresses and topics, which is empty in practice. The comment above `FILTERS` in `apps/indexer/src/sources/nft/index.ts` records this per request.
 
-A replay test (`apps/indexer/test/merged-requests.test.ts`) runs the per-filter path (`Indexer`'s `mergeRequests: false`) and the merged path over the recorded InkyPump range and the recorded NFT logs, for all 16 subsets of the four groups. It asserts identical log arrays per source, identical events and rows, and the request count per subset.
+A replay test (`apps/indexer/test/merged-requests.test.ts`) runs the per-filter path (`Indexer`'s `mergeRequests: false`) and the merged path over the recorded InkyPump range and the recorded NFT logs, and compares the two. For every subset of the backfill groups it asserts identical log arrays per source and checks the request count. With every group on it asserts identical events and rows.
 
 **Call summary.** Every request through an endpoint's transport is counted by method (`eth_getLogs`, `eth_blockNumber`, `eth_getBlockByNumber`, other) under the endpoint's hostname. A failure is counted as rate limited when it has HTTP status 429, JSON-RPC code -32005 or -32003, or a message matching `/429|rate.?limit|request limit|too many requests/i`, on the error or any cause. Every 10 minutes the indexer logs one `rpc calls` line with `windowS` and, per endpoint, `getLogs`, `blockNumber`, `getBlock`, `other` and `rateLimited`, then starts the next window from zero.
 

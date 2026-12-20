@@ -2,12 +2,16 @@ import type { Sql } from "@ink-indexer/db"
 import { resetDb } from "@ink-indexer/db/testing"
 import {
   CALAMARI_POOL_MANAGER,
+  type ChainLog,
+  DEAD_ADDRESS,
   decodeSwap,
   marketCap,
   NATIVE_QUOTE_ASSET,
   poolMarketCap,
   SWAP_TOPIC,
+  TRANSFER_TOPIC,
   UNISWAP_V4_POOL_MANAGER,
+  ZERO_ADDRESS,
 } from "@ink-indexer/sdk"
 import { type Address, type Hash, HttpRequestError, pad, toHex } from "viem"
 import { describe, expect, inject, it } from "vitest"
@@ -15,7 +19,9 @@ import { swapLog, transferLog } from "../../../packages/sdk/test/builders"
 import {
   type CalamariFixtureName,
   loadCalamariFixture,
+  loadNftFixture,
   loadV4Fixture,
+  NFT_FIXTURES,
 } from "../../../packages/sdk/test/fixtures"
 import { BlockNotServedError } from "../src/errors"
 import { inkypumpSource } from "../src/sources/inkypump/index"
@@ -358,19 +364,60 @@ describe("v4 source", () => {
     expect(chain.getBlockSendersCalls).toBe(1)
   })
 
-  it("reads swaps of a pool registered after the filters were built", async () => {
+  it("a pool registered in the span has its swaps indexed without another request", async () => {
     const { chain, pools, source } = setup(B + 20n, [])
     const filters = source.filters()
-    expect(filters).toEqual([null, null])
     swap(chain, { block: B + 3n })
+    const logs = filters.map((f) => chain.logsIn(B, B + 5n, f!))
     pools.add({ ...entry(1), createdBlock: B + 2n }, SUPPLY)
-    const batch = await source.process([[], []], { toBlock: B + 5n, live: false })
+    const batch = await source.process(logs, { toBlock: B + 5n, live: false })
     expect(batch.events.map((e) => e.event.type)).toEqual(["launchpad.swap"])
-    // One request for the new pool's swaps and one for its token's transfers to the dead and zero addresses.
-    expect(chain.getLogsCalls).toEqual([
-      [B + 2n, B + 5n],
-      [B + 2n, B + 5n],
-    ])
+    expect(chain.getLogsCalls).toEqual([])
+  })
+
+  it("the filters are the same with no pool registered and with 500", () => {
+    const expected = [
+      { address: [UNISWAP_V4_POOL_MANAGER, CALAMARI_POOL_MANAGER], topics: [SWAP_TOPIC] },
+      { topics: [TRANSFER_TOPIC, null, [pad(DEAD_ADDRESS), pad(ZERO_ADDRESS)]] },
+    ]
+    expect(setup(B, []).source.filters()).toEqual(expected)
+    const many = Array.from({ length: 500 }, (_, i) => ({
+      ...entry(i + 1),
+      poolId: launchIdOf(i + 1),
+      token: tokenOf(i + 1),
+    }))
+    expect(setup(B, many).source.filters()).toEqual(expected)
+  })
+
+  /** Runs one burn or swap log through a source that records its warnings. */
+  async function warningsFor(swaps: ChainLog[], burns: ChainLog[]) {
+    const chain = new FakeChain(B + 20n)
+    const pools = new PoolRegistry()
+    pools.add(entry(1), SUPPLY)
+    const warnings: string[] = []
+    const logger = (level: string, msg: string) => void (level === "warn" && warnings.push(msg))
+    const source = v4Source({ sql: {} as Sql, chain, logger, pools })
+    const batch = await source.process([swaps, burns], { toBlock: B + 20n, live: false })
+    return { warnings, batch }
+  }
+
+  it("an ERC-721 burn logs no warning", async () => {
+    const nftBurn = NFT_FIXTURES.flatMap(loadNftFixture).find(
+      (l) => l.topics.length === 4 && l.topics[0] === TRANSFER_TOPIC && BigInt(l.topics[2]!) === 0n,
+    )!
+    const { warnings, batch } = await warningsFor([], [nftBurn])
+    expect(warnings).toEqual([])
+    expect(batch.blocks).toEqual([])
+    expect(batch.events).toEqual([])
+  })
+
+  it("an undecodable swap warns only in a registered pool (synthetic)", async () => {
+    const chain = new FakeChain(B + 20n)
+    swap(chain, { block: B })
+    const log = { ...chain.logsIn(B, B)[0]!, data: "0x" as const }
+    const other = { ...log, topics: [log.topics[0]!, launchIdOf(2), log.topics[2]!] as Hash[] }
+    expect((await warningsFor([other], [])).warnings).toEqual([])
+    expect((await warningsFor([log], [])).warnings).toEqual(["dropped a log that does not decode"])
   })
 })
 
@@ -464,8 +511,8 @@ describe("v4 source in Calamari pools", () => {
   })
 
   it("a Calamari-shaped swap from the Uniswap PoolManager for a Calamari pool id is ignored (synthetic)", async () => {
-    // With a Uniswap pool registered too, the swap request covers the Uniswap PoolManager, so the
-    // re-addressed log is fetched and only the emitter check keeps it out.
+    // The swap request covers both PoolManagers, so the re-addressed log is fetched and only the
+    // emitter check keeps it out.
     const { f, chain, pools, source } = recorded("calamari-swap-gm", UNISWAP_V4_POOL_MANAGER)
     pools.add(entry(1), SUPPLY)
     const [swapRequest] = source.filters()
@@ -507,31 +554,21 @@ describe("v4 source in Calamari pools", () => {
     ])
   })
 
-  it("reads the swaps of a Calamari pool registered after the filters were built", async () => {
+  it("a Calamari pool registered in the span has its swaps indexed without another request", async () => {
     const { f, decoded, p, chain, pools } = recorded("calamari-swap-gm")
     const entryOf = pools.byId(decoded.poolId)!
     const late = setup(f.blockNumber + 10n, [])
     for (const l of f.logs) late.chain.add(l)
     late.chain.senders.set(f.blockNumber, chain.senders.get(f.blockNumber)!)
-    expect(late.source.filters()).toEqual([null, null])
+    const logs = late.source.filters().map((flt) => late.chain.logsIn(0n, f.blockNumber, flt!))
     late.pools.add({ ...entryOf, createdBlock: f.blockNumber - 1n }, SUPPLY)
-    const batch = await late.source.process([[], []], { toBlock: f.blockNumber, live: false })
+    const batch = await late.source.process(logs, { toBlock: f.blockNumber, live: false })
     expect(batch.events).toHaveLength(1)
     expect(batch.events[0]?.event).toMatchObject({
       token: p.token,
       poolManager: CALAMARI_POOL_MANAGER,
     })
-  })
-
-  it("the swap filter lists both PoolManagers in one request", () => {
-    const { pools, source } = recorded("calamari-swap-gm")
-    expect(source.filters()[0]).toMatchObject({ address: [CALAMARI_POOL_MANAGER] })
-    pools.add(entry(1), SUPPLY)
-    const swapRequests = source.filters().filter((flt) => flt?.topics[0] === SWAP_TOPIC)
-    expect(swapRequests).toHaveLength(1)
-    expect([swapRequests[0]?.address].flat().sort()).toEqual(
-      [UNISWAP_V4_POOL_MANAGER, CALAMARI_POOL_MANAGER].sort(),
-    )
+    expect(late.chain.getLogsCalls).toEqual([])
   })
 
   const QUOTE_LIQUIDITY = {

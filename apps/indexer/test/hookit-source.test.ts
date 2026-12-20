@@ -23,7 +23,7 @@ import {
   UNISWAP_V4_POOL_MANAGER,
 } from "@ink-indexer/sdk"
 import { type Address, encodeAbiParameters, type Hash, HttpRequestError, pad, toHex } from "viem"
-import { describe, expect, inject, it } from "vitest"
+import { describe, expect, inject, it, vi } from "vitest"
 import {
   type HookitFixtureName,
   loadHookitFixture,
@@ -71,11 +71,16 @@ const NAMES: Record<string, { name: string; symbol: string }> = {
   "hookit-inky-launch": { name: "INKY", symbol: "INKY" },
   "hookit-qcard-launch": { name: "QCARD", symbol: "QCARD" },
   "hookit-hooc-launch": { name: "HOOC", symbol: "HOOC" },
+  "hookit-v3-idiv-launch": { name: "Ink Dividend", symbol: "IDIV" },
+  "hookit-v3-inkat-launch": { name: "INKAT", symbol: "INKAT" },
+  "hookit-v3-wolf-launch": { name: "INK WOLF", symbol: "WOLF" },
 }
 
 const UNKNOWN_WARNING = "ignoring Hookit-shaped launch from an unknown contract"
 
-async function setup(opts: { fetch?: Fetch; live?: boolean } = {}) {
+async function setup(
+  opts: { fetch?: Fetch; live?: boolean; api?: Fetch; now?: () => number } = {},
+) {
   const live = opts.live ?? false
   const sql: Sql = await resetDb(inject("databaseUrl"))
   const warnings: { msg: string; fields?: Record<string, unknown> }[] = []
@@ -91,6 +96,8 @@ async function setup(opts: { fetch?: Fetch; live?: boolean } = {}) {
     logger,
     pools,
     ipfs: { gateway: GATEWAY, fetch: opts.fetch ?? metadataFetch() },
+    api: opts.api,
+    now: opts.now,
     report: { warn: (message, context) => reports.push({ message, context }) },
   })
   // InkyPump's rollback removes the token, trade, pool and ath rows above a fork for every launchpad.
@@ -1414,6 +1421,300 @@ describe("Hookit spans", () => {
     } finally {
       await live.sql.end()
       await back.sql.end()
+    }
+  })
+})
+
+const V3_FACTORY = "0x8098ed381d8145682618eb2de779db0d06d4050a"
+const V2_FACTORY = "0x145c3f3560c23fda93ea79f2efeb7f33d8a9ff3e"
+const kindOf = (l: ChainLog) => decodeHookitLog(l)?.kind
+const isSwap = (l: ChainLog) => l.topics[0] === SWAP_TOPIC
+
+/** Seeds a recorded V3 launch after `edit` has rewritten its logs. */
+function seedEdited(
+  t: Awaited<ReturnType<typeof setup>>,
+  name: HookitFixtureName,
+  edit: (logs: ChainLog[]) => ChainLog[],
+) {
+  const f = loadHookitFixture(name)
+  addFixture(t.chain, { ...f, logs: edit(f.logs) })
+  for (const tok of f.tokens) {
+    t.chain.supplies.set(tok.token, tok.totalSupply)
+    t.chain.metadataUris.set(tok.token, tok.metadataURI)
+  }
+  return f
+}
+
+describe("Hookit V3 launches", () => {
+  it("IDIV's launch has the pair, pool and ticks of its MarketLaunched and the modules of its bitmask", async () => {
+    const t = await setup()
+    try {
+      const f = t.seed("hookit-v3-idiv-launch")
+      const batch = await t.ingest(f.blockNumber)
+      const poolId = "0xb6524b4052c1720a6d4f79a09c017eed1d3527353d442e31cca035f317467219"
+      expect(launchesOf(batch)).toMatchObject([
+        {
+          token: "0x9a246cfd70ecb4f8ee268d7d620a8d1886ac7b58",
+          creator: "0xc8e5787ec58eaabefdc06ddde34db700ab9629e5",
+          hook: "0xcc3481b6dbae518fb710447f8b0c6e67302f3fff",
+          quoteAsset: ETH,
+          poolId,
+          startsInPool: true,
+          customHook: false,
+          targetRaise: null,
+          ticker: "IDIV",
+          hookModules: ["Hook → Creator", "Fixed Fees"],
+        },
+      ])
+      expect(launchesOf(batch)[0]!.markets).toBeUndefined()
+      expect(batch.pools).toMatchObject([{ poolId, quoteAsset: ETH, tickLower: -887220 }])
+      expect(batch.hooks).toHaveLength(1)
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  it("INKAT's launch has Anti-MEV from its plugin, the dev buyer as trader and no swap of its hook", async () => {
+    const t = await setup()
+    try {
+      const f = t.seed("hookit-v3-inkat-launch")
+      const { hookit, swaps } = await t.span(f.blockNumber)
+      const [launch] = launchesOf(hookit)
+      expect(launch).toMatchObject({
+        quoteAsset: "0xcf010ba185fd6ee6027b141e2c32614d673f8258",
+        hookModules: ["Anti-Snipe", "Anti-MEV", "Auto-Burn", "Deepen LPs", "Fixed Fees"],
+      })
+      // The quote token's own pool takes swaps in this transaction too.
+      const ours = f.logs.filter((l) => isSwap(l) && l.topics[1] === launch!.poolId)
+      const bySender = (hook: boolean) =>
+        ours.filter((l) => (`0x${l.topics[2]!.slice(26)}` === launch!.hook) === hook)
+      expect(bySender(true).length).toBeGreaterThan(0)
+      const events = eventsOf<SwapEvent>(swaps, "launchpad.swap").filter(
+        (s) => s.token === launch!.token,
+      )
+      expect(events.map((s) => s.logIndex)).toEqual(bySender(false).map((l) => l.logIndex))
+      expect(events.map((s) => s.trader)).toEqual(events.map(() => launch!.creator))
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  it("WOLF's launch has a dynamic fee and a holder airdrop", async () => {
+    const t = await setup()
+    try {
+      const f = t.seed("hookit-v3-wolf-launch")
+      const [launch] = launchesOf(await t.ingest(f.blockNumber))
+      expect(launch).toMatchObject({
+        quoteAsset: ETH,
+        hookModules: ["Dynamic Fees", "Holder Airdrop"],
+      })
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  const second = `0x${"ab".repeat(32)}` as Hash
+  const usdg: Address = "0xe343167631d89b6ffc58b88d6b7fb0228795491d"
+  /** IDIV with a second market: its launch then names two. */
+  const twoMarkets = (withSecond: boolean) => (logs: ChainLog[]) =>
+    logs.flatMap((l) => {
+      if (kindOf(l) === "v3Launched")
+        return [
+          {
+            ...l,
+            data: `0x${l.data.slice(2, 194)}${pad("0x2").slice(2)}${l.data.slice(258)}` as const,
+          },
+        ]
+      if (kindOf(l) !== "market" || !withSecond) return [l]
+      const extra = {
+        ...l,
+        logIndex: l.logIndex + 100,
+        topics: [l.topics[0]!, l.topics[1]!, pad("0x1")],
+        data: `0x${second.slice(2)}${pad(usdg).slice(2)}${l.data.slice(130)}` as const,
+      }
+      return [l, extra]
+    })
+
+  it("a launch with two markets registers both pools (synthetic)", async () => {
+    const t = await setup()
+    try {
+      const f = seedEdited(t, "hookit-v3-idiv-launch", twoMarkets(true))
+      const batch = await t.ingest(f.blockNumber)
+      expect(launchesOf(batch)[0]!.markets).toEqual([
+        { quoteAsset: ETH, poolId: launchesOf(batch)[0]!.poolId },
+        { quoteAsset: usdg, poolId: second },
+      ])
+      expect(batch.pools.map((p) => p.poolId)).toEqual([launchesOf(batch)[0]!.poolId, second])
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  it.each([
+    ["its configuration", (l: ChainLog[]) => l.filter((x) => kindOf(x) !== "v3Configured")],
+    ["its market", (l: ChainLog[]) => l.filter((x) => kindOf(x) !== "market")],
+    ["one of its two markets", twoMarkets(false)],
+  ])("a launch without %s is skipped with a report (synthetic)", async (_, edit) => {
+    const t = await setup()
+    try {
+      const f = seedEdited(t, "hookit-v3-idiv-launch", edit)
+      let reads = 0
+      t.chain.readMasterLaunchConfigs = async () => {
+        reads++
+        throw new Error("V3 factories revert on these views")
+      }
+      const batch = await t.ingest(f.blockNumber)
+      expect(batch.tokens).toEqual([])
+      expect(reads).toBe(0)
+      expect(t.reports.map((r) => r.message)).toEqual([
+        "a V3 launch was skipped for want of a configuration or market",
+      ])
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  it.each([
+    ["V3 events from a V2 factory", "hookit-v3-idiv-launch", V2_FACTORY],
+    ["V2 events from a V3 factory", "hookit-hkt-launch", V3_FACTORY],
+  ] as const)("ignores %s (synthetic)", async (_, name, factory) => {
+    const t = await setup()
+    try {
+      const f = seedEdited(t, name, (logs) =>
+        logs.map((l) => (kindOf(l) && kindOf(l) !== "plugins" ? { ...l, address: factory } : l)),
+      )
+      const batch = await t.ingest(f.blockNumber)
+      expect(batch.tokens).toEqual([])
+      expect(t.warnings.map((w) => w.msg)).toContain(UNKNOWN_WARNING)
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  it("Anti-MEV is not read from a PluginsAttached of another contract (synthetic)", async () => {
+    const t = await setup()
+    try {
+      const f = seedEdited(t, "hookit-v3-inkat-launch", (logs) =>
+        logs.map((l) => (kindOf(l) === "plugins" ? { ...l, address: V2_FACTORY } : l)),
+      )
+      const [launch] = launchesOf(await t.ingest(f.blockNumber))
+      expect(launch!.hookModules).not.toContain("Anti-MEV")
+    } finally {
+      await t.sql.end()
+    }
+  })
+})
+
+describe("Hookit's API", () => {
+  const inkat = recorded("hookit-api-inkat.json") as { pool: Record<string, unknown> }
+  const token = inkat.pool.contractAddress as string
+  const UNKNOWN = `0x${"12".repeat(20)}`
+
+  /** The API: the launch list names `factories`, and a token's page is `page`. */
+  function api(factories: unknown[], page: () => Response = () => Response.json(inkat)) {
+    const calls: string[] = []
+    const fetchImpl = (async (url: string) => {
+      calls.push(url)
+      if (url.endsWith("/api/launches"))
+        return Response.json({ pools: factories.map((factory) => ({ factory })) })
+      return page()
+    }) as unknown as Fetch
+    return { calls, fetch: fetchImpl }
+  }
+  const unknownReports = (t: Awaited<ReturnType<typeof setup>>) =>
+    t.reports.filter((r) => r.message === "Hookit lists a factory the indexer does not know")
+
+  it("reports each unknown factory once, asking once an hour while live", async () => {
+    let now = 0
+    const a = api([V3_FACTORY, V2_FACTORY, HOOKIT_BONDING_FACTORY, null, "<b>", UNKNOWN, UNKNOWN])
+    const t = await setup({ live: true, api: a.fetch, now: () => now })
+    try {
+      await t.batchOf(1n, 1n)
+      await vi.waitFor(() => expect(unknownReports(t)).toHaveLength(1))
+      expect(unknownReports(t)[0]!.context).toEqual({ factory: UNKNOWN })
+      now = 3_599_000
+      await t.batchOf(2n, 2n)
+      expect(a.calls).toHaveLength(1)
+      now = 3_600_000
+      await t.batchOf(3n, 3n)
+      await vi.waitFor(() => expect(a.calls).toHaveLength(2))
+      expect(unknownReports(t)).toHaveLength(1)
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  it("logs a launch list over 4 MB as unread", async () => {
+    const big = `"${"a".repeat(4 * 1024 * 1024)}"`
+    const oversized = (async () => new Response(big)) as unknown as Fetch
+    const t = await setup({ live: true, api: oversized })
+    try {
+      await t.batchOf(1n, 1n)
+      await vi.waitFor(() =>
+        expect(t.warnings.map((w) => w.msg)).toContain("Hookit's launch list could not be read"),
+      )
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  it("is not asked for factories in a backfill", async () => {
+    const a = api([UNKNOWN])
+    const t = await setup({ api: a.fetch })
+    try {
+      await t.batchOf(1n, 1n)
+      expect(a.calls).toEqual([])
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  it("gives the logo, links and description of a launch whose own metadata can't be read (synthetic link)", async () => {
+    const twitter = "https://x.com/inkat"
+    const a = api([], () => Response.json({ pool: { ...inkat.pool, twitter } }))
+    const t = await setup({ api: a.fetch })
+    try {
+      const f = t.seed("hookit-v3-inkat-launch")
+      const [launch] = launchesOf(await t.ingest(f.blockNumber))
+      expect(a.calls).toEqual([`https://www.hookit.fun/api/launches/${token.toLowerCase()}`])
+      expect(launch).toMatchObject({
+        imageUrl: `${GATEWAY}/ipfs/QmQzF4k6qAqrsixqhM1TnntNoS34Qyg9e5smhbfwM5zHj4`,
+        links: { twitter, website: null, telegram: null },
+      })
+      expect(launch!.description).toContain("THE KAT IS IN")
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  it.each([
+    ["a 500", () => new Response("no", { status: 500 })],
+    [
+      "another token's page",
+      () => Response.json({ pool: { contractAddress: UNKNOWN, image: "ipfs://x" } }),
+    ],
+  ])("leaves the launch text-only after one try on %s", async (_, page) => {
+    const a = api([], page)
+    const t = await setup({ api: a.fetch })
+    try {
+      const f = t.seed("hookit-v3-idiv-launch")
+      const [launch] = launchesOf(await t.ingest(f.blockNumber))
+      expect(launch!.imageUrl).toBeNull()
+      expect(a.calls).toHaveLength(1)
+    } finally {
+      await t.sql.end()
+    }
+  })
+
+  it("is not asked about a launch whose own metadata is read", async () => {
+    const a = api([])
+    const t = await setup({ api: a.fetch })
+    try {
+      const f = t.seed("hookit-hkt-launch")
+      await t.ingest(f.blockNumber)
+      expect(a.calls).toEqual([])
+    } finally {
+      await t.sql.end()
     }
   })
 })

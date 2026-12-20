@@ -96,7 +96,7 @@ describe("backfill from an empty registry", () => {
     expect(await swapsOf(sql)).toEqual(expected)
   })
 
-  it("makes no request for the v4 source while nothing is registered", async () => {
+  it("asks for the two v4 filters while nothing is registered, and writes no swap", async () => {
     const { chain, launch } = chainOf()
     const pools = new PoolRegistry()
     const idx = new Indexer({
@@ -107,7 +107,10 @@ describe("backfill from an empty registry", () => {
     })
     await idx.init()
     await idx.backfill(launch.blockNumber, launch.blockNumber + 5n)
-    expect(chain.getLogsCalls).toEqual([])
+    expect(chain.getLogsCalls).toEqual([
+      [launch.blockNumber, launch.blockNumber + 5n],
+      [launch.blockNumber, launch.blockNumber + 5n],
+    ])
     expect(await swapsOf(sql)).toEqual([])
   })
 

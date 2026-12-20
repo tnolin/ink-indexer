@@ -54,6 +54,33 @@ A Hookit launch that starts in a pool with two markets:
 }
 ```
 
+A Sentry launch also has:
+
+- `feeBps`: what the token takes on each trade, in basis points. `null` for a V4 token and when it could not be read.
+- `startMarketCap`: the market cap at the price the pool was initialized at, in quote base units.
+
+Both are absent for other launchpads and on rows written before the fields existed.
+
+## `launchpad.details`
+
+A token's logo and links, listed by its launchpad after the launch was stored without a logo. Sentry launches only, at most one per token.
+
+```json
+{
+  "v": 2, "type": "launchpad.details", "chainId": 57073, "launchpad": "sentrylauncher",
+  "token": "0x00000000000000000000000000000000000000d3",
+  "launchId": "0x00000000000000000000000000000000000000000000000000000000000000d3",
+  "txHash": "launchpad:details:0x00000000000000000000000000000000000000d3",
+  "logIndex": 0, "blockNumber": "64200000", "blockTimestamp": 1790000000,
+  "imageUrl": "https://img/x.png",
+  "links": { "telegram": null, "twitter": "https://x.com/fin", "website": null }
+}
+```
+
+- `links` holds the launch's links with the ones listed since.
+- `imageUrl` is `null` when only links were listed, within 10 minutes of the launch.
+- The event has no transaction. `txHash` is a synthetic id, `blockTimestamp` is the receipt time and `blockNumber` is the chain's latest ingested block then.
+
 ## `launchpad.trade`
 
 ```json
@@ -168,7 +195,7 @@ Rows written before schema version 2 keep their original payloads with `"v": 1`.
 - `launchpad.bond`: `poolManager`.
 - `launchpad.swap`: a new event type.
 
-Two optional fields were added to version 2 without a new version: `launchpad.launch` `markets` and `launchpad.swap` `tokenLiquidity`. Rows without them decode as before.
+Optional fields added to version 2 without a new version: `launchpad.launch` `markets`, `feeBps` and `startMarketCap`, and `launchpad.swap` `tokenLiquidity`. Rows without them decode as before. `launchpad.details` is a new event type in version 2.
 
 `nft.*` payloads did not change. The package exports `LaunchEventV1`, `TradeEventV1` and `BondEventV1` for the old shapes, and `StoredEvent` for any payload that can be in the table. A reader branches on `v`.
 
@@ -400,7 +427,7 @@ One type covers its phases:
 
 | Event | Identity from the payload |
 | --- | --- |
-| `launchpad.*` (including `launchpad.swap`) | `txHash`, `logIndex` |
+| `launchpad.*` (including `launchpad.swap` and `launchpad.details`) | `txHash`, `logIndex` |
 | `nft.sale` | `txHash`, `logIndex`, `contract`, `tokenId` |
 | `nft.mint` | `txHash`, `logIndex`, `kind`, and `markBps` (for `progress`) or `stageIndex` (for `stage_start`) |
 | `nft.launch` | `txHash`, `logIndex` |
@@ -414,4 +441,4 @@ The table's `id` can change after a reorg rollback, because rolled-back chain ev
 
 The indexer writes events as soon as their block is seen, with `confirmed = false`, and marks them confirmed one block later. Consumers choose whether to act on unconfirmed events. `confirmed` is set in the same commit that writes newer confirmed events, so a query for `confirmed and id > $1` never skips an older row.
 
-Confirmed is not final. A reorg rollback deletes every chain row above the fork point, up to 128 blocks back, confirmed rows included, and the new fork's events are inserted with new ids. Off-chain `os:` and `nft:` rows are moved to the fork block, unconfirmed, and keep their ids (see [ADR 0018](../../docs/adr/0018-off-chain-events.md)). Identify events as the [Identity](#identity) table says, and treat events within the last 128 blocks of the chain head as revisable.
+Confirmed is not final. A reorg rollback deletes every chain row above the fork point, up to 128 blocks back, confirmed rows included, and the new fork's events are inserted with new ids. Off-chain `os:`, `nft:` and `launchpad:` rows are moved to the fork block, unconfirmed, and keep their ids (see [ADR 0018](../../docs/adr/0018-off-chain-events.md)). Identify events as the [Identity](#identity) table says, and treat events within the last 128 blocks of the chain head as revisable.

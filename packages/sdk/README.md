@@ -9,6 +9,7 @@ Each decoder takes a log and returns a typed event.
 | Platform | Decoder |
 | --- | --- |
 | Hookit.fun | `decodeHookitLog` |
+| Sentry | `decodeSentrylauncherLog` |
 | OpenSea | `decodeOrderFulfilled`, `decodeSeaDropLog` |
 | NFTX | `decodeNftxLog`, `decodeCcaLog` |
 | Chimera | `decodeChimeraCampaign` |
@@ -22,7 +23,7 @@ Contract addresses and event topics are exported as constants, such as `HOOKIT_M
 
 ## Example
 
-[`examples/decode-launches.ts`](../../examples/decode-launches.ts) prints recent Hookit.fun launches:
+[`examples/decode-launches.ts`](../../examples/decode-launches.ts) prints recent Sentry launches:
 
 ```sh
 pnpm tsx examples/decode-launches.ts

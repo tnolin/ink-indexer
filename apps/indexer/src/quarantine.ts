@@ -46,7 +46,13 @@ export function cutMessage(s: string): string {
 }
 
 /** The sources whose skip replays up to the live cursor: they follow only what they loaded. */
-export const CURSOR_REPLAY_SOURCES = ["inkfun", "tsunami", "hookit", "nftx"] as const
+export const CURSOR_REPLAY_SOURCES = [
+  "inkfun",
+  "tsunami",
+  "hookit",
+  "sentrylauncher",
+  "nftx",
+] as const
 
 export const isSourceName = (name: string): name is SourceName => Object.hasOwn(SOURCE_GROUPS, name)
 

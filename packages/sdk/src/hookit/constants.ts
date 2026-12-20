@@ -15,6 +15,24 @@ export const HOOKIT_MASTER_FACTORIES: ReadonlySet<Address> = new Set([
   "0xbc12e28d34e9d7da1a11f10ba98090fcfe7bd00f",
 ])
 
+/**
+ * The V3 factories. Their events have other signatures, except `DevBuyExecuted`, and their pools
+ * take their modules from hook plugins. The last one is `LaunchFactoryOpenV3`.
+ */
+export const HOOKIT_V3_FACTORIES: ReadonlySet<Address> = new Set([
+  "0x8098ed381d8145682618eb2de779db0d06d4050a",
+  "0xd05462d4824a7dc6c7a31f13d6babe84687461ce",
+  "0xa770fdc230ac498563279d00d0519ece7b04f109",
+  "0xbab638339a6793f8f7183bd70f7ab02ce825c01a",
+  "0x30889b9cfd9adcdd1af95eba34efce855ed55a97",
+])
+
+/**
+ * The module id of the Anti-MEV plugin (`AntiMevV2Plugin`). A V3 launch bitmask does not include it;
+ * the launch's hook lists it in `PluginsAttached`.
+ */
+export const HOOKIT_ANTI_MEV_MODULE_ID = 47
+
 /** The bonding-curve factory: tokens trade on a curve and graduate into a GraduatedFeeHook pool. */
 export const HOOKIT_BONDING_FACTORY: Address = "0x34bd9dec982167036a12ddf6ed2e7d71d5113dd6"
 
@@ -67,6 +85,14 @@ export const HOOKIT_EVENTS = {
   drop: "event HktHolderDrop(uint256 indexed launchId, address indexed token, uint256 quoteIn, uint256 tokensOut)",
   graduated:
     "event Graduated(uint256 indexed launchId, bytes32 indexed poolId, uint256 quoteLp, uint256 tokenLp, uint128 liquidity)",
+  v3Launched:
+    "event TokenLaunched(uint256 indexed launchId, address indexed token, address indexed creator, bytes32 poolId, address hook, uint32 hookId, uint8 marketCount, bytes32 configHash)",
+  v3Market:
+    "event MarketLaunched(uint256 indexed launchId, uint8 indexed marketIndex, bytes32 poolId, address quote, uint16 bps, int24 tickLower, int24 tickUpper, uint128 liquidity, uint256 quoteUsdX18, uint256 mcapQuote)",
+  v3Configured:
+    "event LaunchConfigured(uint256 indexed launchId, uint256 bitmask, uint256 vestPacked, int24 tickSpacing, uint24 poolFee, uint8 preset)",
+  pluginsAttached:
+    "event PluginsAttached(bytes32 indexed id, uint32[] moduleIds, address[] plugins, uint16[] potBps, bytes32 configHash)",
 } as const
 
 export const HOOKIT_TOPICS = {
@@ -79,6 +105,10 @@ export const HOOKIT_TOPICS = {
   sold: "0x47c2f180f415c943169b11c4bd61c71dbd5f15ed83b496b3a65a47a3a21d63b4",
   drop: "0x7a9c57016d2be5ff13054a17a80ea3b3feb962b8926beeb8a47a9ea8a1017b3e",
   graduated: "0xf9484756d6ba7813b42c469578b978794bd590882fff73780235943811c429a2",
+  v3Launched: "0x26633ab9dab6121f715c8424a6748db67d0f0ef6454f2efac0cdf2571e4f3693",
+  v3Market: "0x23a6d7626fb9a1ab50fe8b138e3f177ca3ecb1809ee5cf4e902826c9fd660e58",
+  v3Configured: "0xb52029aee0bcb0fe63e8c9ce35516757e3ca6bac6693bdd1aac469b646aeda1e",
+  pluginsAttached: "0x254f2469dcd17788e1cfcda179b3c0275ddd5e48233df05a49d66ba9b9d50c82",
 } as const
 
 /** topic0 filter for one eth_getLogs call covering every Hookit event the source reads. */

@@ -5,7 +5,13 @@ export type Address = `0x${string}`
 /** Lowercase 0x-prefixed 32-byte hex. */
 export type Hash = `0x${string}`
 
-export type LaunchpadKey = "inkypump" | "inkfun" | "tsunami" | "hookit" | "chimera"
+export type LaunchpadKey =
+  | "inkypump"
+  | "inkfun"
+  | "tsunami"
+  | "hookit"
+  | "chimera"
+  | "sentrylauncher"
 
 export type LaunchpadBase = {
   v: typeof SCHEMA_VERSION
@@ -47,6 +53,29 @@ export type LaunchEvent = LaunchpadBase & {
    * for a single-market or curve token. Absent on rows written before this field existed.
    */
   markets?: { quoteAsset: Address; poolId: Hash }[] | null
+  /**
+   * What the token takes on each trade, in basis points. Null when it could not be read and for a
+   * Sentry V4 token. Set for Sentry launches only; absent elsewhere and on earlier rows.
+   */
+  feeBps?: number | null
+  /**
+   * The market cap at the price the pool was initialized at, in quote base units. Set for Sentry
+   * launches only; absent elsewhere and on earlier rows.
+   */
+  startMarketCap?: string
+}
+
+/**
+ * A token's logo and links, listed by its launchpad after the launch was stored without a logo. At
+ * most one per token. It has no transaction: `txHash` is `launchpad:details:<token>`, and
+ * `blockNumber` and `blockTimestamp` are those of its receipt.
+ */
+export type LaunchDetailsEvent = Omit<LaunchpadBase, "txHash"> & {
+  type: "launchpad.details"
+  txHash: string
+  imageUrl: string | null
+  /** The launch's links with the ones listed since. */
+  links: LaunchEvent["links"]
 }
 
 export type TradeEvent = LaunchpadBase & {
@@ -114,7 +143,7 @@ export type SwapEvent = LaunchpadBase & {
   supply: string
 }
 
-export type LaunchpadEvent = LaunchEvent | TradeEvent | BondEvent | SwapEvent
+export type LaunchpadEvent = LaunchEvent | LaunchDetailsEvent | TradeEvent | BondEvent | SwapEvent
 
 /** Launch row as written before schema version 2. */
 export type LaunchEventV1 = Omit<

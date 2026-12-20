@@ -23,7 +23,10 @@
 // at the end block, and the block times of the auction's phases.
 // --topics chimera <name> <txHash> [httpRpcUrl] records every log of the transaction, its sender and, for each
 // CampaignCreated in it, totalSupply() and unit() on the token and permanentSupply() on the collection at the block.
-// Usage: pnpm tsx scripts/capture-fixture.ts <name> <txHash> [httpRpcUrl] [--topics v4|inkfun|tsunami|hookit|chimera|nftx|nftx-auction]
+// --topics sentrylauncher <name> <txHash> [httpRpcUrl] records the transaction's Sentry factory logs, both PoolManagers'
+// logs, ERC-20 Transfers, its sender and, for each launched or directly pooled token, totalSupply(), name() and symbol(),
+// and for a V5 launch the fee schedule at the block.
+// Usage: pnpm tsx scripts/capture-fixture.ts <name> <txHash> [httpRpcUrl] [--topics v4|inkfun|tsunami|hookit|chimera|sentrylauncher|nftx|nftx-auction]
 import { mkdirSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import {
@@ -57,6 +60,7 @@ import {
   readBalances,
   readClassicLaunches,
   readCurveSold,
+  readErc20Names,
   readInkfunLaunches,
   readLaunchStates,
   readMasterLaunchConfigs,
@@ -66,7 +70,10 @@ import {
   readTsunamiCurves,
   SEAPORT_1_5,
   SEAPORT_1_6,
+  SENTRYLAUNCHER_FEE_SCHEDULE,
+  SENTRYLAUNCHER_V5_FACTORY,
   SWAP_TOPIC,
+  sentrylauncherFeeScheduleAbi,
   TRANSFER_TOPIC,
   TSUNAMI_LOG_TOPICS,
   TSUNAMI_TOPICS,
@@ -100,6 +107,7 @@ if (
   mode !== "hookit-state" &&
   mode !== "hookit-config" &&
   mode !== "chimera" &&
+  mode !== "sentrylauncher" &&
   mode !== "nftx" &&
   mode !== "nftx-auction"
 )
@@ -555,6 +563,76 @@ if (mode === "chimera") {
       supplies,
     },
     `${logs.length} logs, ${supplies.length} campaigns`,
+  )
+  process.exit(0)
+}
+if (mode === "sentrylauncher") {
+  const factories = new Set([
+    "0xcf44b151aee1ef69677f24caded4d2d61b0d45bd",
+    "0x802ee2d4fd825075ca133d406214905033504314",
+  ])
+  const managers = new Set([
+    "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+    "0x6e4723a612831afb9f5b2a5ae22723c37aab9560",
+  ])
+  const weth: Address = "0x4200000000000000000000000000000000000006"
+  const receipt = await client.getTransactionReceipt({ hash: txHash as Hash })
+  const block = await client.getBlock({ blockNumber: receipt.blockNumber })
+  const logs = receipt.logs
+    .map(toChainLog)
+    .filter(
+      (l) => factories.has(l.address) || managers.has(l.address) || l.topics[0] === TRANSFER_TOPIC,
+    )
+  const word = (t: Hex) => `0x${t.slice(26)}`.toLowerCase() as Address
+  // A factory's launch event indexes the token first; a pool made without a factory names it in Initialize.
+  const launched = logs.filter((l) => factories.has(l.address) && l.topics.length === 4)
+  const direct = logs.filter((l) => l.topics[0] === INITIALIZE_TOPIC && managers.has(l.address))
+  const tokens = [
+    ...new Set(
+      launched.length > 0
+        ? launched.map((l) => word(l.topics[1] as Hex))
+        : direct.flatMap((l) =>
+            [word(l.topics[2] as Hex), word(l.topics[3] as Hex)].filter(
+              (a) => a !== weth && BigInt(a) !== 0n,
+            ),
+          ),
+    ),
+  ]
+  const supplies = await readTotalSupplies(client, tokens, block.number)
+  const names = await readErc20Names(client, tokens, block.number)
+  const v5 = launched.filter((l) => l.address === SENTRYLAUNCHER_V5_FACTORY)
+  const schedules = new Map(
+    await Promise.all(
+      v5.map(async (l) => {
+        const token = word(l.topics[1] as Hex)
+        const schedule = await client.readContract({
+          address: SENTRYLAUNCHER_FEE_SCHEDULE,
+          abi: sentrylauncherFeeScheduleAbi,
+          functionName: "schedule",
+          args: [token],
+          blockNumber: block.number,
+        })
+        return [token, schedule] as const
+      }),
+    ),
+  )
+  save(
+    {
+      name,
+      txHash: receipt.transactionHash,
+      blockNumber: block.number,
+      blockHash: block.hash,
+      timestamp: Number(block.timestamp),
+      logs,
+      sender: receipt.from.toLowerCase(),
+      tokens: tokens.map((token, i) => ({
+        token,
+        totalSupply: supplies[i],
+        ...names[i],
+        schedule: schedules.get(token),
+      })),
+    },
+    `${logs.length} logs, ${tokens.length} tokens`,
   )
   process.exit(0)
 }

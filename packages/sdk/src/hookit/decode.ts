@@ -18,6 +18,19 @@ export type HookitLog =
       liquidity: bigint
     }
   | {
+      kind: "v3Launched"
+      launchId: bigint
+      token: Address
+      creator: Address
+      /** Market 0's pool. */
+      poolId: Hash
+      hooks: Address
+      marketCount: number
+    }
+  | { kind: "v3Configured"; launchId: bigint; bitmask: bigint; tickSpacing: number; fee: number }
+  /** A V3 hook's list of the plugin modules it attached to a pool. */
+  | { kind: "plugins"; poolId: Hash; moduleIds: number[] }
+  | {
       kind: "market"
       launchId: bigint
       index: number
@@ -94,7 +107,17 @@ export function decodeHookitLog(log: { topics: readonly Hex[]; data: Hex }): Hoo
   switch (ev.eventName) {
     case "TokenLaunched": {
       const a = ev.args
-      // The two signatures differ in their fields, so the shape tells them apart.
+      // The signatures differ in their fields, so the shape tells them apart.
+      if ("hookId" in a)
+        return {
+          kind: "v3Launched",
+          launchId: a.launchId,
+          token: lower(a.token),
+          creator: lower(a.creator),
+          poolId: a.poolId.toLowerCase() as Hash,
+          hooks: lower(a.hook),
+          marketCount: a.marketCount,
+        }
       if ("hooks" in a)
         return {
           kind: "masterLaunched",
@@ -129,7 +152,21 @@ export function decodeHookitLog(log: { topics: readonly Hex[]; data: Hex }): Hoo
         tickUpper: ev.args.tickUpper,
         liquidity: ev.args.liquidity,
       }
+    case "PluginsAttached":
+      return {
+        kind: "plugins",
+        poolId: ev.args.id.toLowerCase() as Hash,
+        moduleIds: [...ev.args.moduleIds],
+      }
     case "LaunchConfigured":
+      if ("vestPacked" in ev.args)
+        return {
+          kind: "v3Configured",
+          launchId: ev.args.launchId,
+          bitmask: ev.args.bitmask,
+          tickSpacing: ev.args.tickSpacing,
+          fee: ev.args.poolFee,
+        }
       return {
         kind: "configured",
         launchId: ev.args.launchId,

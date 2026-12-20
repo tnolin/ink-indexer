@@ -31,6 +31,7 @@ import { createStageStartsJob } from "./sources/opensea/stage-starts"
 import { createStats } from "./sources/opensea/stats"
 import { createStream, trackedSlugs, type WebSocketLike } from "./sources/opensea/stream"
 import { createTraitsJob } from "./sources/opensea/traits"
+import { createSentryDetails, startSentryDetails } from "./sources/sentrylauncher/details"
 import type { BackfillSource } from "./sources/source"
 import { CURSOR_ROW, type Store } from "./store"
 
@@ -47,6 +48,7 @@ const PLATFORMS = {
   inkfun: { groups: ["inkfun", "v4-swaps"], openSea: false },
   tsunami: { groups: ["tsunami", "v4-swaps"], openSea: false },
   hookit: { groups: ["hookit", "v4-swaps"], openSea: false },
+  sentrylauncher: { groups: ["sentrylauncher", "v4-swaps"], openSea: false },
   nftx: { groups: ["nftx"], openSea: false },
 } as const satisfies Record<string, { groups: readonly BackfillSource[]; openSea: boolean }>
 type Platform = keyof typeof PLATFORMS
@@ -434,15 +436,21 @@ export async function startNftServices(
 }
 
 /**
- * `startNftServices` when `opensea` is enabled, and the NFTX launch image lookup when `nftx` is.
- * The lookup does not need an OpenSea key.
+ * `startNftServices` when `opensea` is enabled, the Sentry details lookup when `sentrylauncher` is,
+ * and the NFTX launch image lookup when `nftx` is. The lookups do not need an OpenSea key.
  */
 export async function startSourceServices(
   sources: SourceSelection,
   deps: Parameters<typeof startNftServices>[0],
 ): Promise<{ stop(): void }> {
   const nft = sources.openSea ? await startNftServices(deps) : { stop() {} }
-  if (!sources.nftx) return nft
+  const stops = [() => nft.stop()]
+  const stop = () => {
+    for (const s of stops) s()
+  }
+  if (sources.names.includes("sentrylauncher"))
+    stops.unshift(startSentryDetails(createSentryDetails(deps)))
+  if (!sources.nftx) return { stop }
   const stopImages = startLaunchImages(
     createLaunchImages({
       sql: deps.sql,
@@ -453,10 +461,6 @@ export async function startSourceServices(
       now: deps.now,
     }),
   )
-  return {
-    stop() {
-      stopImages()
-      nft.stop()
-    },
-  }
+  stops.unshift(stopImages)
+  return { stop }
 }

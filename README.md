@@ -23,6 +23,7 @@ ink-indexer follows the Ink blockchain and OpenSea, and writes token launches, t
 | Platform | What is indexed | X |
 | :-- | :-- | :-- |
 | <img src="docs/images/platforms/hookit.png" width="20" height="20" align="top" alt="">&nbsp; [Hookit.fun](https://www.hookit.fun) | Token launches, trades and bonding | [@hookitfun](https://x.com/hookitfun) |
+| <img src="docs/images/platforms/sentrylauncher.png" width="20" height="20" align="top" alt="">&nbsp; [Sentry](https://www.sentry.trading) | Token launches and trades | [@sentrylauncher](https://x.com/sentrylauncher) |
 | <img src="docs/images/platforms/opensea.svg" width="20" height="20" align="top" alt="">&nbsp; [OpenSea](https://opensea.io) | NFT drops, mints, sales, listings and floor prices | [@opensea](https://x.com/opensea) |
 | <img src="docs/images/platforms/nftx.svg" width="20" height="20" align="top" alt="">&nbsp; [NFTX](https://nftx.io) | NFT prices, sales, listings and auctions | [@NFTX_](https://x.com/NFTX_) |
 | <img src="docs/images/platforms/chimera.svg" width="20" height="20" align="top" alt="">&nbsp; [Chimera](https://www.chimeras.ink) | NFT collection launches and token trades |  |
@@ -70,13 +71,13 @@ The [events reference](packages/events/README.md) describes each event type, wit
 The SDK turns contract logs from every supported platform into typed events. It works with any [viem](https://viem.sh) client:
 
 ```ts
-import { decodeHookitLog } from "@ink-indexer/sdk"
+import { decodeSentrylauncherLog } from "@ink-indexer/sdk"
 
-const event = decodeHookitLog(log)
-if (event?.kind === "masterLaunched") console.log(event.token, event.creator)
+const event = decodeSentrylauncherLog(log)
+if (event?.kind === "launched") console.log(event.token, event.creator)
 ```
 
-Print recent Hookit.fun launches:
+Print recent Sentry launches:
 
 ```sh
 pnpm tsx examples/decode-launches.ts

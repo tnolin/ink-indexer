@@ -93,6 +93,13 @@ export async function readErc20Meta(
   return { decimals, symbol }
 }
 
+/** A token's `symbol()` or `name()` answer, cleaned and cut; null for a failed or blank one. */
+export function cleanErc20Text(r: { status: string; result?: unknown } | undefined): string | null {
+  return r?.status === "success" && typeof r.result === "string"
+    ? cleanText(cleanText(r.result).slice(0, MAX_TOKEN_TEXT)) || null
+    : null
+}
+
 /**
  * `symbol()` and `name()` of each token at a block, in one multicall. A call that reverts, or a
  * token that answers with something else than a string, gives null for that field; a transport
@@ -112,9 +119,8 @@ export async function readErc20Names(
       { address: t, abi: erc20Abi, functionName: "name" } as const,
     ]),
   })
-  const text = (r: { status: string; result?: unknown } | undefined) =>
-    r?.status === "success" && typeof r.result === "string"
-      ? cleanText(cleanText(r.result).slice(0, MAX_TOKEN_TEXT)) || null
-      : null
-  return tokens.map((_, i) => ({ symbol: text(results[2 * i]), name: text(results[2 * i + 1]) }))
+  return tokens.map((_, i) => ({
+    symbol: cleanErc20Text(results[2 * i]),
+    name: cleanErc20Text(results[2 * i + 1]),
+  }))
 }

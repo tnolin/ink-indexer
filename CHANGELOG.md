@@ -6,9 +6,50 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ### Changed
 
-- Indexer log: a transport taken out of rotation after connection errors now logs "RPC connection error; transport suspended" with the field `suspendedMs` (was "transport benched" and `benchedMs`).
 - Docs: shorter README with a diagram and links to each platform; contract addresses are in `docs/contracts.md`.
-- SDK: the README lists the decoder for each platform, and `examples/decode-launches.ts` prints Hookit.fun launches.
+- SDK: the README lists the decoder for each platform, and `examples/decode-launches.ts` prints Sentry launches.
+
+## [indexer-v0.13.0] - 2026-12-19
+
+### Added
+
+- Events: `launchpad.launch` has the optional `feeBps` and `startMarketCap`, set for Sentry launches (`events-v7`).
+- Events: `launchpad.details`, a token's logo and links listed after its launch (`events-v7`). A reader that handles every event type needs a case for it.
+- Indexer: the trade fee and starting market cap of Sentry launches. See ADR 0054.
+- Indexer: a `launchpad.details` event when Sentry lists a token's logo or links after its launch.
+
+### Upgrading
+
+- Launches already stored keep their rows without the two new fields.
+
+## [indexer-v0.12.0] - 2026-12-19
+
+### Added
+
+- Indexer: Hookit V3 launches, their pools and their trades, from five V3 factories. See ADR 0053. Launches made before the upgrade are added with `pnpm backfill --from 64054968 --sources hookit,v4-swaps`.
+- Indexer: a warning when Hookit's API lists a factory the indexer does not know.
+- Indexer: a Hookit launch whose own metadata cannot be read takes its logo, links and description from Hookit's API.
+
+## [indexer-v0.11.0] - 2026-12-19
+
+### Added
+
+- Indexer: Sentry (sentry.trading) V4 and V5 launches in any pair token, their pools and their swaps, under the platform `sentrylauncher`. IKA and QWIRE, which Sentry lists without a factory launch, are included. Images and links come from Sentry's token API. See ADR 0052.
+- Events: `sentrylauncher` joins `LaunchpadKey` (`events-v6`).
+- SDK: decoders for the Sentry factory events, a parser for Sentry's token API, and `launchPool`, which reads a launch's pool from the PoolManager logs.
+- Indexer: a warning when a Sentry factory is upgraded or changes its pairs.
+- Database: migration `0022` adds the `sentrylauncher` hook kind.
+
+### Changed
+
+- Indexer: swaps and burns are read with a fixed number of `eth_getLogs` requests, however many pools are registered. See ADR 0051.
+- Indexer log: a transport taken out of rotation after connection errors now logs "RPC connection error; transport suspended" with the field `suspendedMs` (was "transport benched" and `benchedMs`).
+
+### Upgrading
+
+- `sentrylauncher` is the platform name for `INDEXER_SOURCES`. An unset `INDEXER_SOURCES` enables it.
+- Migration `0022` runs on start.
+- Run `pnpm backfill --from 52014353 --sources sentrylauncher,v4-swaps` to add the existing Sentry tokens, with `sentrylauncher` out of `INDEXER_SOURCES` until it is done (ADR 0038).
 
 ## [indexer-v0.10.2] - 2026-12-16
 

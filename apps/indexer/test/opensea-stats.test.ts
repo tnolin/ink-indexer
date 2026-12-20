@@ -1,5 +1,6 @@
 import type { Sql } from "@ink-indexer/db"
 import { resetDb } from "@ink-indexer/db/testing"
+import type { NftEvent } from "@ink-indexer/events"
 import { type NftStatsEvent, SCHEMA_VERSION } from "@ink-indexer/events"
 import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
 import type { Logger } from "../src/log"
@@ -94,7 +95,7 @@ function setupConflict(routes: Parameters<typeof fakeFetch>[0], logs: [string, s
       if (first)
         await store.writeOffchain(rows, async (tx) => {
           await tx`update indexer.nft_collections set stats_n = stats_n + 1
-            where contract = ${first.event.contract}`
+            where contract = ${(first.event as NftEvent).contract}`
         })
       await store.writeOffchain(rows, extra)
     },

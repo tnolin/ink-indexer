@@ -252,6 +252,9 @@ export function loadCalamariFixture(name: CalamariFixtureName): CalamariFixture 
 
 /** Transactions recorded with `capture-fixture.ts --topics hookit`. */
 export const HOOKIT_FIXTURES = [
+  "hookit-v3-idiv-launch",
+  "hookit-v3-inkat-launch",
+  "hookit-v3-wolf-launch",
   "hookit-hkt-launch",
   "hookit-hkt-first-swap",
   "hookit-hkt-sell",
@@ -471,4 +474,28 @@ export function loadChimeraFixture(name: ChimeraFixtureName): ChimeraFixture {
 /** StateView reads of the WIRED pool at the block of the recorded buy. */
 export function loadChimeraPoolState(): HookitPoolState {
   return readFixtureJson("chimera-wired-state")
+}
+
+/** Transactions recorded with `capture-fixture.ts --topics sentrylauncher`. */
+export type SentrylauncherFixture = {
+  name: string
+  txHash: Hash
+  blockNumber: bigint
+  blockHash: Hash
+  timestamp: number
+  logs: ChainLog[]
+  sender: Address
+  /** Every token the transaction launches or makes a pool for, read at its block. */
+  tokens: {
+    token: Address
+    totalSupply: bigint
+    name: string | null
+    symbol: string | null
+    /** A V5 token's answer from the fee schedule contract. */
+    schedule?: { recipient: Address; bps: bigint; extra: bigint }[]
+  }[]
+}
+
+export function loadSentrylauncherFixture(name: string): SentrylauncherFixture {
+  return readFixtureJson(`sentrylauncher-${name}`)
 }

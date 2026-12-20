@@ -87,7 +87,7 @@ describe("parseCli", () => {
     }
     const r = parseCli(["backfill", "--from", "1", "--sources", "nft-mints,opensea"])
     expect(r.ok === false && r.reason).toBe(
-      "unknown source: opensea (expected inkypump, inkfun, tsunami, hookit, v4-swaps, nft-mints, nft-sales, nft-launches, nftx)",
+      "unknown source: opensea (expected inkypump, inkfun, tsunami, hookit, sentrylauncher, v4-swaps, nft-mints, nft-sales, nft-launches, nftx)",
     )
     expect(parseCli(["start", "--sources", "nft-sales"]).ok).toBe(false)
   })
@@ -225,7 +225,7 @@ describe("parseCli auction", () => {
 })
 
 describe("parseCli quarantine", () => {
-  const ALLOWED = "inkypump, inkfun, tsunami, hookit, v4, nft, nftx"
+  const ALLOWED = "inkypump, inkfun, tsunami, hookit, sentrylauncher, v4, nft, nftx"
 
   it("quarantine clear nft parses", () => {
     expect(parseCli(["quarantine", "clear", "nft"])).toEqual({

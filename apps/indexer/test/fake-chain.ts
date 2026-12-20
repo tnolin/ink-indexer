@@ -9,7 +9,7 @@ import type {
   NftxListingRead,
   TsunamiCurveState,
 } from "@ink-indexer/sdk"
-import { readErc20Names } from "@ink-indexer/sdk"
+import { readErc20Names, readSentrylauncherTokens } from "@ink-indexer/sdk"
 import { type Address, type Hash, pad, toHex } from "viem"
 import type { Chain } from "../src/chain"
 import type { LogFilter } from "../src/rpc"
@@ -52,6 +52,10 @@ export class FakeChain implements Chain {
   /** Per token, what `symbol()` and `name()` answer; null is a revert. A token with no entry reverts on both. */
   erc20Names = new Map<string, { symbol: string | null; name: string | null }>()
   nameReads: { tokens: Address[]; block: bigint }[] = []
+  /** Per Sentry V5 token, what `schedule(token)` answers; a token with no entry makes the read fail. */
+  feeSchedules = new Map<string, unknown>()
+  /** Every readSentrylauncherTokens call. */
+  sentryReads: { tokens: { token: Address; v5: boolean }[]; block: bigint }[] = []
   /** Per block, its hash, each transaction's sender and, when given, its timestamp (else the block number). A block with no entry is not served (null). */
   senders = new Map<
     bigint,
@@ -366,6 +370,28 @@ export class FakeChain implements Chain {
       }) => contracts.map((c) => answer(c.address, c.functionName)),
     } as unknown as Parameters<typeof readErc20Names>[0]
     return readErc20Names(client, tokens, block)
+  }
+
+  async readSentrylauncherTokens(tokens: { token: Address; v5: boolean }[], block: bigint) {
+    this.sentryReads.push({ tokens, block })
+    const client = {
+      multicall: async ({
+        contracts,
+      }: {
+        contracts: { address: Address; functionName: string; args?: [Address] }[]
+      }) =>
+        contracts.map((c) => {
+          if (c.functionName === "schedule") {
+            const result = this.feeSchedules.get(c.args![0])
+            return result === undefined ? { status: "failure" } : { status: "success", result }
+          }
+          const m = this.erc20Names.get(c.address)
+          return m
+            ? { status: "success", result: c.functionName === "symbol" ? m.symbol : m.name }
+            : { status: "failure" }
+        }),
+    } as unknown as Parameters<typeof readSentrylauncherTokens>[0]
+    return readSentrylauncherTokens(client, tokens, block)
   }
 
   async readMintStats(contract: Address, _minter: Address, block: bigint) {

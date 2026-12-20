@@ -30,9 +30,9 @@ describe("@ink-indexer/events", () => {
     expect(SCHEMA_VERSION).toBe(2)
   })
 
-  it("LaunchpadKey lists five launchpads", () => {
+  it("LaunchpadKey lists six launchpads", () => {
     expectTypeOf<LaunchpadKey>().toEqualTypeOf<
-      "inkypump" | "inkfun" | "tsunami" | "hookit" | "chimera"
+      "inkypump" | "inkfun" | "tsunami" | "hookit" | "chimera" | "sentrylauncher"
     >()
   })
 
