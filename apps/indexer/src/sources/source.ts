@@ -34,7 +34,15 @@ export interface Source<B extends SourceBatch = SourceBatch, R = unknown> {
    */
   process(
     logs: ChainLog[][],
-    ctx: { toBlock: bigint; live: boolean; readStateAt?: bigint | null },
+    ctx: {
+      /** The span's first block; the loop always passes it. */
+      fromBlock?: bigint
+      toBlock: bigint
+      live: boolean
+      readStateAt?: bigint | null
+      /** The filter groups the span reads, as passed to `filters`; undefined: all. */
+      only?: readonly BackfillSource[]
+    },
   ): Promise<B>
   write(tx: Tx, batch: B): Promise<void>
   /** Network reads before the rollback transaction. */
@@ -52,7 +60,8 @@ export interface Source<B extends SourceBatch = SourceBatch, R = unknown> {
  * The names `backfill --sources` takes. `inkypump` is the InkyPump source, `inkfun` the ink.fun
  * source and `tsunami` the Tsunami source (launches, curve trades and graduations), `hookit` the Hookit source (launches, markets and Classic curve trades), `sentrylauncher` the Sentry launchpad source (launches), `nftx` the NFTX source (collections, pool prices, sales, listings and auctions), and
  * `v4-swaps` the swaps and burns of tokens with a registered Uniswap v4 pool, whichever
- * PoolManager holds it. The NFT source's filters come in three
+ * PoolManager holds it. `v4-hours` is every pool's creation and swaps, for the hourly totals, and
+ * `v4-pools` the creations alone. The NFT source's filters come in three
  * groups: `nft-mints` (mints, burns and SeaDrop logs), `nft-sales` (Seaport) and `nft-launches`
  * (the Chimera factory). The NFTX Locker's deposits belong to both `nft-mints` and `nft-sales`:
  * they decide which mints and which sales are left out or marked.
@@ -64,6 +73,8 @@ export const BACKFILL_SOURCES = [
   "hookit",
   "sentrylauncher",
   "v4-swaps",
+  "v4-hours",
+  "v4-pools",
   "nft-mints",
   "nft-sales",
   "nft-launches",
@@ -82,6 +93,7 @@ export const SOURCE_GROUPS = {
   hookit: ["hookit"],
   sentrylauncher: ["sentrylauncher"],
   v4: ["v4-swaps"],
+  v4totals: ["v4-hours", "v4-pools"],
   nft: ["nft-mints", "nft-sales", "nft-launches"],
   nftx: ["nftx"],
 } as const satisfies Record<string, readonly BackfillSource[]>

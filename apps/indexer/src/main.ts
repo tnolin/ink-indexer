@@ -21,6 +21,7 @@ import { PoolRegistry } from "./sources/pools"
 import { sentrylauncherSource } from "./sources/sentrylauncher/index"
 import { tsunamiSource } from "./sources/tsunami/index"
 import { v4Source } from "./sources/v4/index"
+import { v4TotalsSource } from "./sources/v4/totals"
 import { startStallWatch } from "./stall"
 import { createStore } from "./store"
 import {
@@ -180,6 +181,7 @@ try {
         combineNftx,
       }),
       v4Source({ sql, chain, logger: log, pools, blockReads }),
+      v4TotalsSource({ logger: log, report: reporter }),
       nftxSource({ sql, chain, logger: log, report: reporter, blockReads, ranks }),
     ],
   })

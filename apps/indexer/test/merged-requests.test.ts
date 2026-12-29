@@ -6,6 +6,7 @@ import {
   type ChainLog,
   DEAD_ADDRESS,
   HOOKIT_BONDING_FACTORY,
+  INITIALIZE_TOPIC,
   LOG_TOPICS,
   NATIVE_QUOTE_ASSET,
   NFT_TOPICS,
@@ -44,6 +45,7 @@ import { sentrylauncherSource } from "../src/sources/sentrylauncher/index"
 import { BACKFILL_SOURCES, type BackfillSource } from "../src/sources/source"
 import { tsunamiSource } from "../src/sources/tsunami/index"
 import { v4Source } from "../src/sources/v4/index"
+import { v4TotalsSource } from "../src/sources/v4/totals"
 import { createStore } from "../src/store"
 import { matchesFilter } from "./fake-chain"
 import { loadCalls, ReplayChain } from "./replay-chain"
@@ -51,7 +53,7 @@ import { loadCalls, ReplayChain } from "./replay-chain"
 /**
  * Proof that merging the sources' log filters into fewer eth_getLogs requests changes nothing but
  * the request count: the same recorded logs go through the per-filter path (`mergeRequests: false`)
- * and the merged path. Logs are compared for every subset of the backfill groups, events and rows
+ * and the merged path. Logs are compared for subsets of the backfill groups (see `ALL`), events and rows
  * with every group on.
  *
  * The pool is the recorded InkyPump range plus every recorded NFT log, moved into that range
@@ -110,6 +112,8 @@ function buildPool(): { logs: ChainLog[]; extra: ChainLog[] } {
     mk(4, SEAPORT_1_6, [NFT_TOPICS.campaignCreated]),
     // The Chimera factory emitting an event of another type.
     mk(5, CHIMERA_FACTORY, [NFT_TOPICS.orderFulfilled, ADDR_WORD(A1), ADDR_WORD(A1)]),
+    // A pool creation, wanted by the hourly totals.
+    mk(12, UNISWAP_V4_POOL_MANAGER, [INITIALIZE_TOPIC, V4_POOL, ADDR_WORD(A1), ADDR_WORD(A1)]),
     // SeaDrop's own events are all wanted by its filter.
     mk(6, SEADROP_V1, [word(0xd0d0)]),
     // The right topic0 from a contract the filters do not name.
@@ -339,7 +343,16 @@ class PoolChain implements Chain {
 /** Every subset of the names, in binary counting order (the first is empty). */
 const subsets = (names: readonly BackfillSource[]): BackfillSource[][] =>
   Array.from({ length: 2 ** names.length }, (_, mask) => names.filter((_n, i) => mask & (1 << i)))
-const ALL = subsets(BACKFILL_SOURCES)
+// The hourly totals names are not in the full product: their filters don't depend on the other names.
+const ALL: BackfillSource[][] = [
+  ...subsets(BACKFILL_SOURCES.filter((n) => n !== "v4-hours" && n !== "v4-pools")),
+  ["v4-hours"],
+  ["v4-pools"],
+  ["v4-hours", "v4-pools"],
+  ["v4-swaps", "v4-hours"],
+  ["v4-swaps", "v4-pools"],
+  [...BACKFILL_SOURCES],
+]
 const label = (s: BackfillSource[]) => (s.length ? s.join("+") : "(none)")
 
 const quiet = () => {}
@@ -386,6 +399,7 @@ function sourcesFor(chain: Chain, sql: Sql) {
       sleep: async () => {},
     }),
     v4Source({ sql, chain, pools, logger: quiet }),
+    v4TotalsSource({ logger: quiet }),
     nftSource({ pools, sql, chain, logger: quiet }),
   ]
 }
@@ -401,7 +415,7 @@ describe("merged eth_getLogs requests, per-filter path against merged path", () 
     for (const s of sources)
       for (const f of s.filters())
         expect(hits(f!), `${s.name} ${JSON.stringify(f)}`).toBeGreaterThan(0)
-    expect(extra).toHaveLength(12)
+    expect(extra).toHaveLength(13)
     expect(chain.asked).toEqual([])
   })
 
@@ -434,7 +448,7 @@ describe("merged eth_getLogs requests, per-filter path against merged path", () 
     expect(rows).toHaveLength(ALL.length)
   })
 
-  it("asks 13 requests before and 6 after when every group is on", async () => {
+  it("asks 15 requests before and 6 after when every group is on", async () => {
     const chain = new PoolChain(pool)
     await readLogs(
       chain,

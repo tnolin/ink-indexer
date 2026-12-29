@@ -1,6 +1,6 @@
 # @ink-indexer/indexer
 
-Follows Ink mainnet and writes InkyPump V2 launches, curve trades, bonds and Uniswap v4 swaps, NFT collections, drops, mints, listings, sales and stats, and NFTX pools, sales, listings and floor-token auctions, into Postgres as normalized events. AGPL-3.0-only.
+Follows Ink mainnet and writes InkyPump V2 launches, curve trades, bonds and Uniswap v4 swaps, NFT collections, drops, mints, listings, sales and stats, NFTX pools, sales, listings and floor-token auctions, and hourly totals for every Uniswap v4 pool, into Postgres as normalized events. AGPL-3.0-only.
 
     pnpm start                                  # backfill to head, then follow new blocks
     pnpm backfill --from <block> [--to <block>] # re-scan a range; safe to repeat
@@ -25,6 +25,8 @@ Follows Ink mainnet and writes InkyPump V2 launches, curve trades, bonds and Uni
 | `inkfun` | ink.fun launches, curve trades and migrations |
 | `inkypump` | InkyPump launches, curve trades and bonds |
 | `v4-swaps` | Swaps in the Uniswap v4 pools of tokens in the pool registry, and transfers of those tokens to the dead address and, for Hookit and Sentry tokens, to the zero address |
+| `v4-hours` | Every Uniswap v4 pool creation and swap, for the hourly totals |
+| `v4-pools` | Uniswap v4 pool creations only, for pools older than the `v4-hours` range |
 
 The other commands:
 
@@ -45,15 +47,15 @@ The other commands:
 When the database refuses one source's rows as bad data (a data exception or an integrity violation), the indexer reruns the span without that source, so the other sources keep it, and records a skip of the source and its blocks. If the same source fails again within its next two spans that carried its data, or an event refers to a launch that is not stored, the source is paused: live ticks leave it out, a restart keeps it out, and the others keep running.
 
 - **Records.** Each skip and pause is a row in `indexer.quarantine` with the source, the kind (`skip` or `pause`), the mode (`live` or `backfill`), the first and last block, the SQLSTATE, the database message, the sources a replay covers and `cleared_at`. The log line and the error report for each row carry the replay steps.
-- **Replaying `inkypump`, `v4` or `nft`.** Run `pnpm backfill --from <first block> --to <last block> --sources <replay sources>` beside `start`. For `inkypump`, also run `pnpm backfill --from <first block> --to <a block at or below the live cursor> --sources v4-swaps`.
+- **Replaying `inkypump`, `v4`, `v4totals` or `nft`.** Run `pnpm backfill --from <first block> --to <last block> --sources <replay sources>` beside `start`. For `inkypump`, also run `pnpm backfill --from <first block> --to <a block at or below the live cursor> --sources v4-swaps`.
 - **Replaying `inkfun`, `tsunami`, `hookit`, `sentrylauncher` or `nftx`.** These sources follow only the curves or collections they loaded, so the replay runs to the cursor:
   1. Run `pnpm backfill --from <first block> --to <a block at or below the live cursor> --sources <replay sources>` beside `start`.
   2. Stop `start`.
   3. Run `pnpm backfill --from <that --to + 1> --to <the cursor block> --sources <replay sources>`.
   4. Run `start` again.
 - **Handling a pause.** Deploy the fixed release (the source stays paused through the restart), run the same backfill beside `start`, stop `start`, run the final `pnpm backfill` to the cursor block, run `pnpm quarantine clear <source>` and start again.
-- **`pnpm quarantine clear <source>`.** It takes `inkypump`, `inkfun`, `tsunami`, `hookit`, `sentrylauncher`, `v4`, `nft` or `nftx`, lifts that source's open live pause and logs `quarantine cleared` with the pause's first block and creation time, or `no open pause`. Skips and backfill rows are not touched.
-- **Backfill rows.** A backfill records its own rows too: a skip or a source left out of the run, with the blocks it missed. Those rows are resume notes. A skip of a source that follows only what it loaded (`inkfun`, `tsunami`, `hookit`, `sentrylauncher`, `nftx`), and a skip of InkyPump (recorded with `inkypump,v4-swaps` for its pool swaps), records the range through the end of the backfill. A skip of `v4` or `nft` records the skipped span. The line `resume with pnpm backfill --from <first block> --to <last block> --sources <replay sources>` is the command that covers them.
+- **`pnpm quarantine clear <source>`.** It takes `inkypump`, `inkfun`, `tsunami`, `hookit`, `sentrylauncher`, `v4`, `v4totals`, `nft` or `nftx`, lifts that source's open live pause and logs `quarantine cleared` with the pause's first block and creation time, or `no open pause`. Skips and backfill rows are not touched.
+- **Backfill rows.** A backfill records its own rows too: a skip or a source left out of the run, with the blocks it missed. Those rows are resume notes. A skip of a source that follows only what it loaded (`inkfun`, `tsunami`, `hookit`, `sentrylauncher`, `nftx`), and a skip of InkyPump (recorded with `inkypump,v4-swaps` for its pool swaps), records the range through the end of the backfill. A skip of `v4`, `v4totals` or `nft` records the skipped span. The line `resume with pnpm backfill --from <first block> --to <last block> --sources <replay sources>` is the command that covers them.
 
 Under a supervisor (systemd, launchd, a container) run the entry point directly, from the repository root, so signals reach the process and the exit code is the process's own. `--env-file` fails if `.env` is missing (`pnpm start` tolerates that):
 
@@ -82,18 +84,20 @@ The default gateways are listed in [`.env.example`](../../.env.example). `backfi
 
 | Platform | `INDEXER_SOURCES` | Backfill names |
 | --- | --- | --- |
-| Hookit.fun | `hookit` | `hookit`, `v4-swaps` |
-| Sentry | `sentrylauncher` | `sentrylauncher`, `v4-swaps` |
+| Hookit.fun | `hookit` | `hookit`, `v4-swaps`, `v4-hours` |
+| Sentry | `sentrylauncher` | `sentrylauncher`, `v4-swaps`, `v4-hours` |
 | OpenSea | `opensea` | `nft-mints`, `nft-sales` |
 | NFTX | `nftx` | `nftx` |
-| Chimera | `chimera` | `nft-launches`, `v4-swaps` |
-| Tsunami | `tsunami` | `tsunami`, `v4-swaps` |
-| ink.fun | `inkfun` | `inkfun`, `v4-swaps` |
-| InkyPump | `inkypump` | `inkypump`, `v4-swaps` |
+| Chimera | `chimera` | `nft-launches`, `v4-swaps`, `v4-hours` |
+| Tsunami | `tsunami` | `tsunami`, `v4-swaps`, `v4-hours` |
+| ink.fun | `inkfun` | `inkfun`, `v4-swaps`, `v4-hours` |
+| InkyPump | `inkypump` | `inkypump`, `v4-swaps`, `v4-hours` |
 
 The NFTX source follows its contracts from the block they were deployed at and needs no setting. Collection names in NFTX's web addresses come from its public API, at most three lookups per batch; a failed lookup is retried after five minutes and never stops ingestion.
 
-NFT rows are pruned daily at 03:30 UTC: mints, burns and SeaDrop mints after 8 days, sales after 90 days, stats after 8 days, expired listing state, ranks after 7 days, and `nft.listing` events after 48 hours.
+NFT rows are pruned daily at 03:30 UTC: mints, burns and SeaDrop mints after 8 days, sales after 90 days, stats after 8 days, expired listing state, ranks after 7 days, and `nft.listing` events after 48 hours. Before deleting, the prune writes each finished day's last floor, owners, listed count, supply and mint count per collection to `indexer.nft_days`, which is kept.
+
+Hourly price and volume of every Uniswap v4 pool is in `indexer.v4_pool_hours`, and `indexer.v4_pool_hours_all` adds the hours still being collected (ADR 0056). `sqrtPriceX96` and amounts are in the pool's raw units; `zero_for_one` swaps pay `currency0`. It runs with any platform that reads `v4-swaps`.
 
 Endpoints:
 
