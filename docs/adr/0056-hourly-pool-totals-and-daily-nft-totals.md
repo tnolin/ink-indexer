@@ -25,13 +25,14 @@ Charts need price and volume over time.
 - **Hour from the block number.** On Ink a block's Unix time is its number plus 1733498411, so no block is read for it.
 - **Trades.** A swap sent by the pool's own hook moves the price and is not counted.
 - **When an hour is written.** Its whole block range has been read, by the live loop or a backfill, and the range reaches 600 blocks past its end. The raw swaps are deleted in the same transaction. A written hour is not rewritten: reading its blocks again stores nothing.
+- **Backfills stop at the cursor.** A rollback starts from the live cursor, so a backfill stores no swap, pool or read range above it. The live loop reads those blocks. With no cursor yet, the whole range is stored.
 - **Unknown pools.** A swap of a pool whose creation has not been read stays in `v4_swaps` until it is, because the hook decides whether it is a trade.
 - **Reorgs.** A rollback deletes swaps and pools above the fork and cuts the read ranges back to it.
 - **Reorg detection.** Each span lists one log block, the newest, so the stored block hashes cover as many spans as before. The loop no longer reads a block again when that log block is the span's last.
 
 **Backfill names.** `v4-hours` reads every pool creation and swap. `v4-pools` reads creations only, for pools older than the range the swaps are wanted for.
 
-**Daily NFT totals.** The daily prune first writes `nft_days`: per collection and finished UTC day the last floor, owner count, listed count and supply, and the mint quantity. The rows are kept. A day's mints are null when some of its mint rows may already be gone. Migration 0023 fills past days from the `nft.stats` events.
+**Daily NFT totals.** The daily prune first writes `nft_days`: per collection and finished UTC day the last floor, owner count, listed count and supply, and the mint quantity (capped at the largest value the column takes). The rows are kept. A day's mints are null when some of its mint rows may already be gone. Migration 0023 fills past days from the `nft.stats` events.
 
 ## Consequences
 

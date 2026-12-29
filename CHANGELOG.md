@@ -13,7 +13,7 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 ### Upgrading
 
 - Migration `0023` runs at the first start and fills past NFT floors and owners.
-- Past pool hours need two backfills, which can run beside `start`. Run them in this order, with a `<first block>` for the history you want and a `<cursor block>` at or below the live cursor, taken after the new release has started:
+- Past pool hours need two backfills, which can run beside `start`. Run them in this order, with a `<first block>` for the history you want and a `<cursor block>` at or below the live cursor, taken after the new release has started (a `v4-pools` or `v4-hours` backfill stores nothing above the live cursor):
   1. `pnpm backfill --from 1 --to <first block> --sources v4-pools`
   2. `pnpm backfill --from <first block> --to <cursor block> --sources v4-hours`
 - Until the first backfill is done, swaps of older pools are held in `indexer.v4_swaps` and are not in the totals.

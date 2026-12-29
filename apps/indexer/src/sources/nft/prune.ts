@@ -1,4 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
+import { MAX_STORED_QTY } from "@ink-indexer/sdk"
 import type { Logger } from "../../log"
 import { CURSOR_ROW } from "../../store"
 import { TIMESTAMP_OFFSET } from "../v4/totals"
@@ -45,7 +46,8 @@ async function writeNftDays(sql: Sql, now: Date, head: bigint | null) {
       group by 1, 2
     ), mints as (
       select contract, date '1970-01-01' + ((block + ${offset}::bigint) / 86400)::int as day,
-        sum(qty) as mints
+        -- One row can hold the largest quantity the column takes, so a day's sum is capped to it.
+        least(sum(qty), ${MAX_STORED_QTY.toString()}::numeric) as mints
       from indexer.nft_mints group by 1, 2
     )
     insert into indexer.nft_days as d

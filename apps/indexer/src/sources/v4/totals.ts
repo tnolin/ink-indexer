@@ -11,6 +11,7 @@ import type { Hash } from "viem"
 import type { Logger } from "../../log"
 import type { LogFilter } from "../../rpc"
 import type { Reporter } from "../../sentry"
+import { CURSOR_ROW } from "../../store"
 import { droppedLogs } from "../dropped"
 import { pick, SOURCE_GROUPS, type Source, type SourceBatch, type Tx } from "../source"
 
@@ -47,6 +48,8 @@ export type V4TotalsBatch = SourceBatch & {
     amount1: string
     sqrt_price_x96: string
   }[]
+  /** True for the live tick's spans, false for a backfill's. */
+  live: boolean
   /** The block range whose swaps this batch holds; null when swaps were not read. */
   read: { from: bigint; to: bigint } | null
 }
@@ -79,13 +82,14 @@ export function v4TotalsSource(deps: {
       pick(only, "v4-hours", SWAPS),
       pick(only, SOURCE_GROUPS.v4totals, CREATIONS),
     ],
-    async process([swapLogs = [], creationLogs = []], { fromBlock, toBlock, only }) {
+    async process([swapLogs = [], creationLogs = []], { fromBlock, toBlock, live, only }) {
       const readsSwaps = only === undefined || only.includes("v4-hours")
       const batch: V4TotalsBatch = {
         events: [],
         blocks: [],
         pools: [],
         swaps: [],
+        live,
         read: readsSwaps && fromBlock !== undefined ? { from: fromBlock, to: toBlock } : null,
       }
       for (const log of creationLogs) {
@@ -143,7 +147,28 @@ export function v4TotalsSource(deps: {
   }
 }
 
-async function write(tx: Tx, batch: V4TotalsBatch) {
+/**
+ * A rollback starts from the live cursor, so a block replaced above it is never undone there. A
+ * backfill therefore stores nothing above the cursor; the live tick reads those blocks. The store
+ * lock, held by this transaction, keeps the cursor still.
+ */
+async function upToCursor(tx: Tx, batch: V4TotalsBatch): Promise<V4TotalsBatch> {
+  const [cursor] = await tx<{ block: string }[]>`
+    select block::text as block from indexer.cursors where source = ${CURSOR_ROW}`
+  if (!cursor) return batch
+  const head = BigInt(cursor.block)
+  const { read } = batch
+  return {
+    ...batch,
+    pools: batch.pools.filter((p) => BigInt(p.block) <= head),
+    swaps: batch.swaps.filter((w) => BigInt(w.block) <= head),
+    read:
+      read && read.from <= head ? { from: read.from, to: read.to < head ? read.to : head } : null,
+  }
+}
+
+async function write(tx: Tx, read: V4TotalsBatch) {
+  const batch = read.live ? read : await upToCursor(tx, read)
   const added =
     batch.pools.length === 0
       ? []

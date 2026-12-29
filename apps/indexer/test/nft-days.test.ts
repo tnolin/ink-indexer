@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import type { Sql } from "@ink-indexer/db"
 import { resetDb } from "@ink-indexer/db/testing"
+import { MAX_STORED_QTY } from "@ink-indexer/sdk"
 import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
 import { pruneNft } from "../src/sources/nft/prune"
 import { TIMESTAMP_OFFSET } from "../src/sources/v4/totals"
@@ -24,12 +25,12 @@ beforeEach(async () => {
 afterEach(() => sql.end())
 
 let txs = 0
-const mint = (iso: string, qty = 1) =>
+const mint = (iso: string, qty: number | bigint = 1, contract = C) =>
   sql`insert into indexer.nft_mints ${sql({
     tx_hash: `0x${(++txs).toString(16).padStart(64, "0")}`,
     log_index: 0,
     idx: 0,
-    contract: C,
+    contract,
     token_id: "1",
     recipient: C,
     qty: String(qty),
@@ -84,6 +85,20 @@ describe("daily NFT totals", () => {
     await sql`delete from indexer.nft_mints where qty = 4`
     await pruneNft(sql, new Date(NOW + DAY_MS))
     expect((await days()).find((d) => d.day === "2026-12-28")).toEqual({ ...expected, mints: "5" })
+  })
+
+  it("caps a mint count too large to store and still prunes (synthetic)", async () => {
+    const OTHER = "0x00000000000000000000000000000000000000d2"
+    await mint("2026-12-19T12:00:00Z")
+    for (let i = 0; i < 9; i++) await mint("2026-12-20T12:00:00Z", 2n ** 256n - 1n)
+    await mint("2026-12-20T12:00:00Z", 2, OTHER)
+    expect((await pruneNft(sql, new Date(NOW))).nft_mints).toBe(11)
+    const rows = await sql`
+      select contract, mints::text from indexer.nft_days where day = '2026-12-20' order by contract`
+    expect(rows).toEqual([
+      { contract: OTHER, mints: "2" },
+      { contract: C, mints: MAX_STORED_QTY.toString() },
+    ])
   })
 
   it("fills past days from the stored nft.stats events (synthetic)", async () => {

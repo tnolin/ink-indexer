@@ -345,6 +345,47 @@ describe("v4 hourly totals", () => {
     expect(await hours("v4_pool_hours_all")).toEqual([])
   })
 
+  const covered = async () =>
+    await sql`select from_block::text as "from", to_block::text as "to" from indexer.v4_covered`
+
+  it("stores nothing above the live cursor, where no rollback would reach it (synthetic)", async () => {
+    const N = H0 + 100n
+    const chain = new FakeChain(N + 3n)
+    initialize(chain, { block: H0 })
+    initialize(chain, { block: N + 1n, pool: `0x${"cd".repeat(32)}` })
+    swap(chain, { block: N + 2n, price: 9_999n, paid: 5_000n })
+    await seedCursor(chain, N)
+    await backfill(chain, N + 2n, N + 3n)
+    expect(await covered()).toEqual([])
+    await backfill(chain, H0, N + 3n)
+    expect([await count("v4_pools"), await count("v4_swaps")]).toEqual([1, 0])
+    expect(await covered()).toEqual([{ from: H0.toString(), to: N.toString() }])
+    await backfill(chain, N + 1n, N + 3n)
+    expect(await covered()).toEqual([{ from: H0.toString(), to: N.toString() }])
+    chain.reorg(N + 2n)
+    swap(chain, { block: N + 2n, price: 400n, paid: 3n })
+    const idx = indexer(chain)
+    await idx.init()
+    await tickTo(chain, idx, N + 3n)
+    expect(await hours("v4_pool_hours_all")).toEqual([
+      expect.objectContaining({ open: "400", high: "400", n0: "1", in0: "3" }),
+    ])
+  })
+
+  it.each([
+    ["at the live cursor", H0 + 100n],
+    ["below the live cursor", H0 + 200n],
+    ["with no cursor", null],
+  ])("stores the whole range of a backfill %s (synthetic)", async (_name, cursor) => {
+    const chain = new FakeChain(H0 + 200n)
+    initialize(chain, { block: H0 })
+    swap(chain, { block: H0 + 100n, price: 500n })
+    if (cursor !== null) await seedCursor(chain, cursor)
+    await backfill(chain, H0, H0 + 100n)
+    expect([await count("v4_pools"), await count("v4_swaps")]).toEqual([1, 1])
+    expect(await covered()).toEqual([{ from: H0.toString(), to: (H0 + 100n).toString() }])
+  })
+
   it("adds no eth_getLogs request beside the v4 source", async () => {
     const requests = async (withTotals: boolean) => {
       sql = await resetDb(inject("databaseUrl"))
