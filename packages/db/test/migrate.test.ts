@@ -31,6 +31,7 @@ it("applies migrations to an empty database, then does nothing on a second run",
     "0020_quarantine.sql",
     "0021_chimera.sql",
     "0022_sentrylauncher.sql",
+    "0023_pool_hours.sql",
   ])
   expect(await migrate(sql)).toEqual([])
   const tables = await sql<{ table_name: string }[]>`
@@ -46,6 +47,7 @@ it("applies migrations to an empty database, then does nothing on a second run",
     "nft_accounts",
     "nft_burns",
     "nft_collections",
+    "nft_days",
     "nft_drops",
     "nft_items_seen",
     "nft_job_failures",
@@ -69,6 +71,13 @@ it("applies migrations to an empty database, then does nothing on a second run",
     "recent_blocks",
     "tokens",
     "trades",
+    "v4_covered",
+    "v4_hours_done",
+    "v4_pool_hours",
+    "v4_pool_hours_all",
+    "v4_pools",
+    "v4_swap_hours",
+    "v4_swaps",
   ])
 })
 
@@ -371,6 +380,7 @@ it("0019 applies on a database at 0018 and keeps existing rows", async () => {
     "0020_quarantine.sql",
     "0021_chimera.sql",
     "0022_sentrylauncher.sql",
+    "0023_pool_hours.sql",
   ])
   expect(await sql`select launchpad, campaign_id::text from indexer.nft_launches`).toEqual([
     { launchpad: "chimera", campaign_id: "5" },
@@ -481,6 +491,7 @@ it("0020 applies on a database at 0019 and keeps existing rows", async () => {
     "0020_quarantine.sql",
     "0021_chimera.sql",
     "0022_sentrylauncher.sql",
+    "0023_pool_hours.sql",
   ])
   expect(await sql`select contract, launchpad from indexer.nft_collections`).toEqual([
     { contract: COLLECTION, launchpad: "nftx" },
@@ -555,7 +566,11 @@ it("0021 applies on a database at 0020 and adds ChimeraHook404 with kind chimera
   expect(
     await sql`select count(*)::int as n from indexer.hooks where launchpad = 'chimera'`,
   ).toEqual([{ n: 0 }])
-  expect(await migrate(sql)).toEqual(["0021_chimera.sql", "0022_sentrylauncher.sql"])
+  expect(await migrate(sql)).toEqual([
+    "0021_chimera.sql",
+    "0022_sentrylauncher.sql",
+    "0023_pool_hours.sql",
+  ])
   expect(
     await sql`select address, launchpad, kind, abi_family, quote_asset, quote_decimals, discovered_block
       from indexer.hooks where launchpad = 'chimera'`,

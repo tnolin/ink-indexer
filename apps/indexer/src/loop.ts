@@ -475,7 +475,15 @@ export class Indexer {
       const readStateAt = moveCursor ? toBlock : await this.backfillReadBlock(toBlock)
       for (const [i, source] of sources.entries()) {
         processing = source
-        batches.push(await source.process(logs[i]!, { toBlock, live: moveCursor, readStateAt }))
+        batches.push(
+          await source.process(logs[i]!, {
+            fromBlock: from,
+            toBlock,
+            live: moveCursor,
+            readStateAt,
+            only: spanOnly,
+          }),
+        )
         processing = null
       }
       let cursor: Cursor | null = null
@@ -490,7 +498,11 @@ export class Indexer {
             (a, b) => (!a || b.number > a.number ? b : a),
             undefined,
           )
-        if (newest && (await this.blockHash(newest.number)) !== newest.hash)
+        if (
+          newest &&
+          (newest.number === toBlock ? end.hash : await this.blockHash(newest.number)) !==
+            newest.hash
+        )
           throw new BlockNotServedError(newest.number)
         cursor = { block: toBlock, hash: end.hash }
       }

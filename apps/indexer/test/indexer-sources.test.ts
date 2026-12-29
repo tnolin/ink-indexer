@@ -33,6 +33,7 @@ import { sentrylauncherSource } from "../src/sources/sentrylauncher/index"
 import { BACKFILL_SOURCES, LAUNCHPAD_SOURCES, SOURCE_GROUPS } from "../src/sources/source"
 import { tsunamiSource } from "../src/sources/tsunami/index"
 import { v4Source } from "../src/sources/v4/index"
+import { v4TotalsSource } from "../src/sources/v4/totals"
 import { createStore } from "../src/store"
 import { readSources, startSourceServices } from "../src/wiring"
 import { FakeChain } from "./fake-chain"
@@ -65,6 +66,7 @@ describe("readSources", () => {
       expect(s.groups).toEqual([
         "inkypump",
         "v4-swaps",
+        "v4-hours",
         "nft-mints",
         "nft-sales",
         "nft-launches",
@@ -79,7 +81,7 @@ describe("readSources", () => {
 
   it("maps each platform to its backfill groups", () => {
     expect(sources({ INDEXER_SOURCES: "inkypump" })).toMatchObject({
-      groups: ["inkypump", "v4-swaps"],
+      groups: ["inkypump", "v4-swaps", "v4-hours"],
       openSea: false,
     })
     expect(sources({ INDEXER_SOURCES: "opensea" })).toMatchObject({
@@ -87,15 +89,15 @@ describe("readSources", () => {
       openSea: true,
     })
     expect(sources({ INDEXER_SOURCES: "chimera" })).toMatchObject({
-      groups: ["nft-launches", "v4-swaps"],
+      groups: ["nft-launches", "v4-swaps", "v4-hours"],
       openSea: false,
     })
     expect(sources({ INDEXER_SOURCES: "inkfun" })).toMatchObject({
-      groups: ["inkfun", "v4-swaps"],
+      groups: ["inkfun", "v4-swaps", "v4-hours"],
       openSea: false,
     })
     expect(sources({ INDEXER_SOURCES: "hookit" })).toMatchObject({
-      groups: ["hookit", "v4-swaps"],
+      groups: ["hookit", "v4-swaps", "v4-hours"],
       openSea: false,
     })
     expect(sources({ INDEXER_SOURCES: "nftx" })).toMatchObject({
@@ -114,6 +116,7 @@ describe("readSources", () => {
     expect(sources({ INDEXER_SOURCES: "inkypump,inkfun" }).groups).toEqual([
       "inkypump",
       "v4-swaps",
+      "v4-hours",
       "inkfun",
     ])
   })
@@ -369,6 +372,7 @@ describe("SOURCE_GROUPS", () => {
       sentrylauncherSource({ sql, chain, pools, logger: quiet }),
       nftSource({ pools, sql, chain, logger: quiet }),
       v4Source({ sql, chain, pools, logger: quiet }),
+      v4TotalsSource({ logger: quiet }),
       nftxSource({ sql, chain, logger: quiet }),
     ]
   }

@@ -131,7 +131,8 @@ describe("sources with an open live pause at start", () => {
     await idx.trigger()
 
     expect(seen).toHaveLength(4)
-    for (const only of seen) expect(only).toEqual(["v4-swaps", "inkfun", "tsunami", "hookit"])
+    for (const only of seen)
+      expect(only).toEqual(["v4-swaps", "v4-hours", "inkfun", "tsunami", "hookit"])
     expect(await written()).toEqual(["v4"])
   })
 
@@ -176,7 +177,13 @@ describe("sources with an open live pause at start", () => {
     })
     await idx.init()
     await idx.trigger()
-    expect(selection.groups).toEqual(["nft-mints", "nft-sales", "nft-launches", "v4-swaps"])
+    expect(selection.groups).toEqual([
+      "nft-mints",
+      "nft-sales",
+      "nft-launches",
+      "v4-swaps",
+      "v4-hours",
+    ])
     expect(asked).toEqual([])
     expect(await store.getCursor()).toMatchObject({ block: S + 9n })
 
