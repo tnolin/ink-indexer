@@ -53,7 +53,7 @@ import { loadCalls, ReplayChain } from "./replay-chain"
 /**
  * Proof that merging the sources' log filters into fewer eth_getLogs requests changes nothing but
  * the request count: the same recorded logs go through the per-filter path (`mergeRequests: false`)
- * and the merged path. Logs are compared for every subset of the backfill groups, events and rows
+ * and the merged path. Logs are compared for subsets of the backfill groups (see `ALL`), events and rows
  * with every group on.
  *
  * The pool is the recorded InkyPump range plus every recorded NFT log, moved into that range
@@ -343,7 +343,16 @@ class PoolChain implements Chain {
 /** Every subset of the names, in binary counting order (the first is empty). */
 const subsets = (names: readonly BackfillSource[]): BackfillSource[][] =>
   Array.from({ length: 2 ** names.length }, (_, mask) => names.filter((_n, i) => mask & (1 << i)))
-const ALL = subsets(BACKFILL_SOURCES)
+// The hourly totals names are not in the full product: their filters don't depend on the other names.
+const ALL: BackfillSource[][] = [
+  ...subsets(BACKFILL_SOURCES.filter((n) => n !== "v4-hours" && n !== "v4-pools")),
+  ["v4-hours"],
+  ["v4-pools"],
+  ["v4-hours", "v4-pools"],
+  ["v4-swaps", "v4-hours"],
+  ["v4-swaps", "v4-pools"],
+  [...BACKFILL_SOURCES],
+]
 const label = (s: BackfillSource[]) => (s.length ? s.join("+") : "(none)")
 
 const quiet = () => {}
