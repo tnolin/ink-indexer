@@ -1,8 +1,8 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { type ChainLog, INKYPUMP_START_BLOCK } from "@ink-indexer/sdk"
 import { type Address, encodeEventTopics, type Hash, type Hex, pad, parseAbi, toHex } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Logger } from "../src/log"
 import { Indexer } from "../src/loop"
 import { nftSource } from "../src/sources/nft/index"
@@ -26,7 +26,7 @@ let reports: unknown[]
 let clock: number
 let stop: (() => void) | undefined
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
   logs = []
   reports = []

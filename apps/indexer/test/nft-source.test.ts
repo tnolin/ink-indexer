@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { type NftLaunchEvent, type NftSaleEvent, SCHEMA_VERSION } from "@ink-indexer/events"
 import {
   CHIMERA_FACTORY,
@@ -29,7 +29,7 @@ import {
   parseAbi,
   toHex,
 } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
   loadChimeraCampaigns,
   loadNftFixture,
@@ -58,7 +58,7 @@ const NFT_A = "0x00000000000000000000000000000000000000a1" as Address
 let sql: Sql
 let store: Store
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
 })
 afterEach(() => sql.end())

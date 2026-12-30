@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { Hash } from "viem"
-import { afterEach, describe, expect, inject, it } from "vitest"
+import { afterEach, describe, expect, it } from "vitest"
 import { loadCalamariFixture, loadTsunamiFixture } from "../../../packages/sdk/test/fixtures"
 import { Indexer } from "../src/loop"
 import { inkypumpSource } from "../src/sources/inkypump/index"
@@ -137,7 +137,7 @@ async function snapshot(sql: Sql) {
 
 /** The history before the backfill range, and a live cursor in the middle of the recorded activity. */
 async function seeded(chain: FakeChain) {
-  const sql = await resetDb(inject("databaseUrl"))
+  const sql = await resetDb(workerDatabaseUrl())
   open.push(sql)
   const sell = loadTsunamiFixture("tsunami-sell").curves[0]!
   await seedToken(sql, { curve: sell.curve, token: sell.token })

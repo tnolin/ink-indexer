@@ -1,6 +1,6 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
-import { afterEach, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Level } from "../src/log"
 import { TRACKED_CAP } from "../src/sources/nft/policy"
 import {
@@ -542,7 +542,7 @@ describe("trackedSlugs", () => {
   const DAY_S = 86_400
 
   beforeEach(async () => {
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(workerDatabaseUrl())
     await createStore(sql).writeBatch([], [], {
       cursor: { block: BigInt(HEAD), hash: `0x${"11".repeat(32)}` },
       head: BigInt(HEAD),

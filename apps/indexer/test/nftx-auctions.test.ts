@@ -1,5 +1,5 @@
 import { connect, type Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   type AuctionCheckpoint,
   CCA_TOPICS,
@@ -17,7 +17,7 @@ import {
   type Hex,
   pad,
 } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { loadNftxAuctionFixture } from "../../../packages/sdk/test/fixtures"
 import { applyAuctionLink, parseAuctionLink } from "../src/auction-cli"
 import type { Logger } from "../src/log"
@@ -51,7 +51,7 @@ const E18 = 10n ** 18n
 let sql: Sql
 let store: Store
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
 })
 afterEach(() => sql.end())
@@ -490,7 +490,7 @@ describe("keeping a stored auction later", () => {
     const t = await setup({ head: 60_400_000n })
     await t.live()
     expect(await auctionEvents()).toEqual([])
-    const other = connect(inject("databaseUrl"))
+    const other = connect(workerDatabaseUrl())
     try {
       await applyAuctionLink(other, { auction: AUCTION, contract: COLLECTION })
     } finally {
@@ -511,7 +511,7 @@ describe("a keep that comes after the auction has ended", () => {
     const t = await setup({ head: END + 10n })
     await t.live()
     expect(await auctionEvents()).toEqual([])
-    const other = connect(inject("databaseUrl"))
+    const other = connect(workerDatabaseUrl())
     try {
       await applyAuctionLink(other, { auction: AUCTION, contract: COLLECTION })
     } finally {

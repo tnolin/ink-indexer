@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto"
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { NftCollectionEvent, NftDropEvent } from "@ink-indexer/events"
-import { afterEach, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Logger } from "../src/log"
 import type { NftBatch } from "../src/sources/nft/index"
 import { writeRows } from "../src/sources/nft/write"
@@ -34,7 +34,7 @@ let reports: unknown[]
 let logs: [string, string][]
 
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
   clock = T0
   budgetOpen = true

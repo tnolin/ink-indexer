@@ -1,8 +1,8 @@
 import { connect, type Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { INKYPUMP_START_BLOCK as S } from "@ink-indexer/sdk"
 import type { Address } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { Indexer } from "../src/loop"
 import { openLivePauses, startPauses } from "../src/quarantine"
 import { inkypumpSource } from "../src/sources/inkypump/index"
@@ -29,7 +29,7 @@ import { launch, tokenOf, trade } from "./scenario"
 let sql: Sql
 let store: Store
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
   await createFakeWrites(sql)
 })
@@ -419,7 +419,7 @@ describe("a backfill's quarantine", () => {
   })
 
   it("a failure another try may clear is rethrown from a backfill and not recorded", async () => {
-    const own = connect(inject("databaseUrl"))
+    const own = connect(workerDatabaseUrl())
     try {
       const chain = chainTo(S + 9n)
       chain.add(writerLog(FAKE, S + 3n))

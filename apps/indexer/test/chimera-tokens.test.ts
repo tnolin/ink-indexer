@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { LaunchEvent, SwapEvent } from "@ink-indexer/events"
 import {
   CHIMERA_HOOK,
@@ -15,7 +15,7 @@ import {
   UNISWAP_V4_POOL_MANAGER,
 } from "@ink-indexer/sdk"
 import type { Address, Hash, Hex } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { swapLog } from "../../../packages/sdk/test/builders"
 import {
   type ChimeraFixture,
@@ -46,7 +46,7 @@ const BUY_BLOCK = 63_334_561n
 let sql: Sql
 let store: Store
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
 })
 afterEach(() => sql.end())

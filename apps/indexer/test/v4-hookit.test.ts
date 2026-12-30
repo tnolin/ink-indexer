@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { SwapEvent } from "@ink-indexer/events"
 import {
   DEAD_ADDRESS,
@@ -16,7 +16,7 @@ import {
   ZERO_ADDRESS,
 } from "@ink-indexer/sdk"
 import type { Address, Hash } from "viem"
-import { describe, expect, inject, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { swapLog, transferLog } from "../../../packages/sdk/test/builders"
 import {
   type HookitFixtureName,
@@ -623,7 +623,7 @@ describe("v4 source: Hookit markets", () => {
 
 describe("v4 source: Hookit state through the database", () => {
   async function db(launch: HookitFixtureName, supplyBlock: bigint, supply = ONE_E27) {
-    const sql: Sql = await resetDb(inject("databaseUrl"))
+    const sql: Sql = await resetDb(workerDatabaseUrl())
     const entries = poolsOfLaunch(launch)
     await seedToken(sql, entries, supplyBlock, supply)
     const chain = new FakeChain(61_000_000n)
@@ -916,7 +916,7 @@ describe("v4 source: a live process that follows a Hookit token during a backfil
   const launch = loadHookitFixture("hookit-hkt-launch")
 
   it("a live process that reloads during a backfill re-reads a Hookit token's supply at its read block, and the backfill's later burns still land", async () => {
-    const sql: Sql = await resetDb(inject("databaseUrl"))
+    const sql: Sql = await resetDb(workerDatabaseUrl())
     try {
       const entries = poolsOfLaunch("hookit-hkt-launch")
       const L = launch.blockNumber

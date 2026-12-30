@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { type HookitFixtureName, loadHookitFixture } from "../../../packages/sdk/test/fixtures"
 import { Indexer } from "../src/loop"
 import { hookitSource } from "../src/sources/hookit/index"
@@ -15,7 +15,7 @@ import { addFixture } from "./hookit-scenario"
 
 let sql: Sql
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
 })
 afterEach(() => sql.end())
 
@@ -88,7 +88,7 @@ describe("backfill from an empty registry", () => {
     expect(expected.length).toBeGreaterThan(0)
 
     await sql.end()
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(workerDatabaseUrl())
     const { chain, launch, first } = chainOf()
     const b = indexerOn(chain, sql)
     await b.init()

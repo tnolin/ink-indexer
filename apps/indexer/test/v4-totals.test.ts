@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs"
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   CALAMARI_POOL_MANAGER,
   type ChainLog,
@@ -8,7 +8,7 @@ import {
   UNISWAP_V4_POOL_MANAGER,
 } from "@ink-indexer/sdk"
 import { type Address, encodeAbiParameters, type Hash, pad, parseAbiParameters, toHex } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { swapLog } from "../../../packages/sdk/test/builders"
 import { type HookitFixtureName, loadHookitFixture } from "../../../packages/sdk/test/fixtures"
 import { Indexer } from "../src/loop"
@@ -22,7 +22,7 @@ import { addFixture, poolsOfLaunch } from "./hookit-scenario"
 
 let sql: Sql
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
 })
 afterEach(() => sql.end())
 
@@ -388,7 +388,7 @@ describe("v4 hourly totals", () => {
 
   it("adds no eth_getLogs request beside the v4 source", async () => {
     const requests = async (withTotals: boolean) => {
-      sql = await resetDb(inject("databaseUrl"))
+      sql = await resetDb(workerDatabaseUrl())
       const chain = new FakeChain(H0 + 100n)
       const v4 = v4Source({ sql, chain, logger: () => {}, pools: new PoolRegistry() })
       const sources: Source[] = withTotals ? [v4, v4TotalsSource({ logger: () => {} })] : [v4]

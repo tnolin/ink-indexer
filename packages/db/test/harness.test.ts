@@ -1,8 +1,8 @@
-import { afterAll, expect, inject, it } from "vitest"
+import { afterAll, expect, it } from "vitest"
 import { connect } from "../src/index"
-import { testDatabaseUrl } from "../src/testing"
+import { testDatabaseUrl, workerDatabaseUrl } from "../src/testing"
 
-const sql = connect(inject("databaseUrl"))
+const sql = connect(workerDatabaseUrl())
 afterAll(() => sql.end())
 
 it("gives tests a reachable Postgres", async () => {

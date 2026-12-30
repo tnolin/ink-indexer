@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   INKFUN_HOOK,
   inkfunClosingSold,
@@ -8,7 +8,7 @@ import {
   NATIVE_QUOTE_ASSET,
   UNISWAP_V4_POOL_MANAGER,
 } from "@ink-indexer/sdk"
-import { describe, expect, inject, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { swapLog } from "../../../packages/sdk/test/builders"
 import { loadInkfunFixture } from "../../../packages/sdk/test/fixtures"
 import { BlockNotServedError } from "../src/errors"
@@ -51,7 +51,7 @@ const metadataFetch = (docs: Record<string, unknown>, calls: string[] = []): Fet
   }) as unknown as Fetch
 
 async function setup(opts: { fetch?: Fetch } = {}) {
-  const sql: Sql = await resetDb(inject("databaseUrl"))
+  const sql: Sql = await resetDb(workerDatabaseUrl())
   const warnings: { msg: string; fields?: Record<string, unknown> }[] = []
   const logger: Logger = (level, msg, fields) => {
     if (level === "warn") warnings.push({ msg, fields })
@@ -665,7 +665,7 @@ describe("migration into a Uniswap v4 pool", () => {
   }
 
   it("closing buy, migration and the first swap in one block", async () => {
-    const sql: Sql = await resetDb(inject("databaseUrl"))
+    const sql: Sql = await resetDb(workerDatabaseUrl())
     try {
       const chain = new FakeChain(B + 100n)
       const pools = new PoolRegistry()

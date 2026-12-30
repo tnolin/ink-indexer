@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { NftMintEvent } from "@ink-indexer/events"
 import {
   type ChainLog,
@@ -9,7 +9,7 @@ import {
   ZERO_TOPIC,
 } from "@ink-indexer/sdk"
 import { type Address, type Hex, pad, toHex } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { loadNftFixture } from "../../../packages/sdk/test/fixtures"
 import { Indexer } from "../src/loop"
 import { nftSource } from "../src/sources/nft/index"
@@ -209,7 +209,7 @@ describe("stageLabel", () => {
 let sql: Sql
 let store: Store
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
 })
 afterEach(() => sql.end())

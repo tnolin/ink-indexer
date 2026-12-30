@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   CALAMARI_POOL_MANAGER,
   CCA_AUCTION_TOPICS,
@@ -18,7 +18,7 @@ import {
   UNISWAP_V4_POOL_MANAGER,
 } from "@ink-indexer/sdk"
 import type { Address, Hash } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Logger } from "../src/log"
 import { Indexer } from "../src/loop"
 import type { LogFilter } from "../src/rpc"
@@ -41,7 +41,7 @@ import { FakeStream } from "./opensea/fake-ws"
 
 let sql: Sql
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
 })
 afterEach(() => sql.end())
 

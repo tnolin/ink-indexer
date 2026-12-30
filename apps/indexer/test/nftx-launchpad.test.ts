@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   type CcaLog,
   type ChainLog,
@@ -9,7 +9,7 @@ import {
   NFTX_LOCKER,
 } from "@ink-indexer/sdk"
 import { type Address, decodeAbiParameters, encodeAbiParameters, type Hex } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { loadNftxAuctionFixture } from "../../../packages/sdk/test/fixtures"
 import type { Logger } from "../src/log"
 import { Indexer } from "../src/loop"
@@ -37,7 +37,7 @@ const USDC = "0x00000000000000000000000000000000000d0c01" as Address
 let sql: Sql
 let store: Store
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
 })
 afterEach(() => sql.end())

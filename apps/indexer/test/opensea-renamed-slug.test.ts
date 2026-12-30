@@ -1,7 +1,7 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { NftCollectionEvent } from "@ink-indexer/events"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Logger } from "../src/log"
 import { createAccounts } from "../src/sources/opensea/accounts"
 import type { Budget } from "../src/sources/opensea/budget"
@@ -26,7 +26,7 @@ let sql: Sql
 let clock: number
 
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   clock = T0
   // Off-chain events are stamped with the chain cursor, so it needs a block.
   await createStore(sql).writeBatch([], [], {

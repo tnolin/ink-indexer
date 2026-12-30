@@ -1,9 +1,9 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { NftCollectionEvent } from "@ink-indexer/events"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Logger } from "../src/log"
 import { createLaunchImages, launchAvatar } from "../src/sources/nftx/launch-images"
 import { pageColumns } from "../src/sources/opensea/discovery"
@@ -67,7 +67,7 @@ let clock: number
 let logs: [string, string][]
 let reports: unknown[]
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
   clock = T0
   logs = []

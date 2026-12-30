@@ -1,7 +1,8 @@
-import { afterAll, beforeAll, expect, inject, it } from "vitest"
+import { afterAll, beforeAll, expect, it } from "vitest"
 import { connect, migrate } from "../src/index"
+import { workerDatabaseUrl } from "../src/testing"
 
-const sql = connect(inject("databaseUrl"))
+const sql = connect(workerDatabaseUrl())
 beforeAll(async () => {
   await sql`drop schema if exists indexer cascade`
   await migrate(sql)

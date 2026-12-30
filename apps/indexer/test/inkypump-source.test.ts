@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   INKFUN_HOOK,
   inkfunLaunchId,
@@ -7,7 +7,7 @@ import {
   UNISWAP_V4_POOL_MANAGER,
 } from "@ink-indexer/sdk"
 import type { Address } from "viem"
-import { describe, expect, inject, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { tradeLog } from "../../../packages/sdk/test/builders"
 import { BlockNotServedError, DependencyError } from "../src/errors"
 import type { Logger } from "../src/log"
@@ -327,7 +327,7 @@ describe("pools and ath", () => {
 
 describe("pools and ath through the database", () => {
   async function db() {
-    const sql: Sql = await resetDb(inject("databaseUrl"))
+    const sql: Sql = await resetDb(workerDatabaseUrl())
     const chain = new FakeChain(B + 10n)
     const pools = new PoolRegistry()
     const source = inkypumpSource({ sql, chain, logger: () => {}, pools })
@@ -397,7 +397,7 @@ describe("pools and ath through the database", () => {
 
 describe("ink.fun rows beside InkyPump", () => {
   it("loadHooks ignores the ink.fun hook", async () => {
-    const sql: Sql = await resetDb(inject("databaseUrl"))
+    const sql: Sql = await resetDb(workerDatabaseUrl())
     try {
       const stored = await sql`select address from indexer.hooks where kind = 'inkfun'`
       expect(stored).toHaveLength(1)
@@ -408,7 +408,7 @@ describe("ink.fun rows beside InkyPump", () => {
   })
 
   it("rollback does not read InkyPump launch state for an ink.fun token", async () => {
-    const sql: Sql = await resetDb(inject("databaseUrl"))
+    const sql: Sql = await resetDb(workerDatabaseUrl())
     try {
       const chain = new FakeChain(B + 10n)
       const source = inkypumpSource({ sql, chain, logger: () => {}, pools: new PoolRegistry() })
