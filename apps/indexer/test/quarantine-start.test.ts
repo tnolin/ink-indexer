@@ -1,8 +1,8 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { INKYPUMP_START_BLOCK as S } from "@ink-indexer/sdk"
 import type { Address } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Logger } from "../src/log"
 import { Indexer } from "../src/loop"
 import {
@@ -23,7 +23,7 @@ import { createFakeWrites, plainWriter, recordingLogger, writerLog } from "./qua
 let sql: Sql
 let store: Store
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
   await createFakeWrites(sql)
 })

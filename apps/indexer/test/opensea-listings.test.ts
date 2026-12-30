@@ -1,7 +1,7 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { type NftListingEvent, SCHEMA_VERSION } from "@ink-indexer/events"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Logger } from "../src/log"
 import type { NftBatch } from "../src/sources/nft/index"
 import { writeRows } from "../src/sources/nft/write"
@@ -43,7 +43,7 @@ let warnings: string[]
 let takeBudget: () => Promise<boolean>
 
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
   clock = T0
   reports = []

@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   CALAMARI_POOL_MANAGER,
   CHIMERA_FACTORY,
@@ -16,7 +16,7 @@ import {
   ZERO_TOPIC,
 } from "@ink-indexer/sdk"
 import type { Address, Hash } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import {
   inkfunBoughtLog,
   inkfunLaunchCreatedLog,
@@ -476,7 +476,7 @@ describe("merged eth_getLogs requests, per-filter path against merged path", () 
 describe("merged eth_getLogs requests, events and rows", () => {
   let sql: Sql
   beforeEach(async () => {
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(workerDatabaseUrl())
   })
   afterEach(() => sql.end())
 
@@ -501,7 +501,7 @@ describe("merged eth_getLogs requests, events and rows", () => {
 
   async function run(merge: boolean) {
     await sql.end()
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(workerDatabaseUrl())
     const chain = new PoolChain(buildPool().logs)
     const idx = new Indexer({
       chain,

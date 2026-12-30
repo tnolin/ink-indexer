@@ -1,7 +1,7 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { parseCollection } from "@ink-indexer/sdk"
-import { afterEach, beforeEach, describe, expect, inject, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Logger } from "../src/log"
 import { type Budget, type BudgetClass, createBudget } from "../src/sources/opensea/budget"
 import { createOpenSeaRest } from "../src/sources/opensea/rest"
@@ -161,7 +161,7 @@ describe("OpenSeaRest.get", () => {
   describe("with the shared budget in Postgres", () => {
     let sql: Sql
     beforeEach(async () => {
-      sql = await resetDb(inject("databaseUrl"))
+      sql = await resetDb(workerDatabaseUrl())
     })
     afterEach(() => sql.end())
 

@@ -1,8 +1,8 @@
 import { appendFileSync } from "node:fs"
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { readNftxListings } from "@ink-indexer/sdk"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { Indexer } from "../src/loop"
 import { type GetLogsParams, LogRouter } from "../src/rpc"
 import { createStore } from "../src/store"
@@ -11,7 +11,7 @@ import { HOSTILE_SOURCES } from "./hostile"
 
 let sql: Sql
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
 })
 afterEach(() => sql.end())
 

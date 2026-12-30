@@ -1,9 +1,10 @@
 import { readdirSync, readFileSync } from "node:fs"
 import { join } from "node:path"
-import { afterAll, expect, inject, it } from "vitest"
+import { afterAll, expect, it } from "vitest"
 import { connect, migrate } from "../src/index"
+import { workerDatabaseUrl } from "../src/testing"
 
-const sql = connect(inject("databaseUrl"))
+const sql = connect(workerDatabaseUrl())
 afterAll(() => sql.end())
 
 it("applies migrations to an empty database, then does nothing on a second run", async () => {

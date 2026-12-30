@@ -1,6 +1,6 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Logger } from "../src/log"
 import { createAccounts } from "../src/sources/opensea/accounts"
 import { errorBackoffMs } from "../src/sources/opensea/backoff"
@@ -30,7 +30,7 @@ let clock: number
 let status: number | "network"
 
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
   clock = T0
   status = 500

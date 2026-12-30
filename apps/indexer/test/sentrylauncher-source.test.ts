@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { LaunchDetailsEvent, LaunchEvent, SwapEvent } from "@ink-indexer/events"
 import {
   CALAMARI_POOL_MANAGER,
@@ -15,7 +15,7 @@ import {
   ZERO_ADDRESS,
 } from "@ink-indexer/sdk"
 import { type Address, type Hash, type Hex, pad } from "viem"
-import { describe, expect, inject, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { swapLog } from "../../../packages/sdk/test/builders"
 import { loadSentrylauncherFixture } from "../../../packages/sdk/test/fixtures"
 import type { Logger } from "../src/log"
@@ -57,7 +57,7 @@ const knownByApi = (async (url: string) => {
 
 async function setup(opts: { live?: boolean; fetch?: typeof fetch } = {}) {
   const live = opts.live ?? false
-  const sql: Sql = await resetDb(inject("databaseUrl"))
+  const sql: Sql = await resetDb(workerDatabaseUrl())
   const warnings: { msg: string; fields?: Record<string, unknown> }[] = []
   const reports: { message: string; context?: Record<string, unknown> }[] = []
   const logger: Logger = (level, msg, fields) => {

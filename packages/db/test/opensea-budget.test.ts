@@ -1,9 +1,9 @@
-import { afterAll, beforeEach, expect, inject, it } from "vitest"
+import { afterAll, beforeEach, expect, it } from "vitest"
 import { connect, type Sql } from "../src/index"
-import { resetDb } from "../src/testing"
+import { resetDb, workerDatabaseUrl } from "../src/testing"
 
 let sql: Sql
-const other = connect(inject("databaseUrl"))
+const other = connect(workerDatabaseUrl())
 afterAll(async () => {
   await sql.end()
   await other.end()
@@ -30,7 +30,7 @@ const tokens = async () =>
 
 beforeEach(async () => {
   if (sql) await sql.end()
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
 })
 
 it("starts with one row at 500 an hour so a reader can take before the indexer configures it", async () => {

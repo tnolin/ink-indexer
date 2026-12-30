@@ -1,7 +1,7 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { LOG_TOPICS } from "@ink-indexer/sdk"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { Indexer } from "../src/loop"
 import { inkypumpSource } from "../src/sources/inkypump/index"
 import { PoolRegistry } from "../src/sources/pools"
@@ -12,7 +12,7 @@ const FILTER = { topics: [LOG_TOPICS] }
 
 let sql: Sql
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
 })
 afterEach(() => sql.end())
 

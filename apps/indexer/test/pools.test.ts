@@ -1,7 +1,7 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { Address, Hash } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { type PoolEntry, PoolRegistry } from "../src/sources/pools"
 
 const HOOK: Address = "0x00000000000000000000000000000000000000a1"
@@ -100,7 +100,7 @@ describe("PoolRegistry", () => {
 describe("PoolRegistry.load", () => {
   let sql: Sql
   beforeEach(async () => {
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(workerDatabaseUrl())
     await sql`insert into indexer.hooks (address, launchpad, kind, abi_family, quote_asset, quote_decimals, discovered_block)
       values (${HOOK}, 'inkypump', 'native', 'x', ${NATIVE}, 18, 1)`
     for (const [t, n] of [

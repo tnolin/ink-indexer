@@ -1,8 +1,8 @@
 import { PostgresError, type Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { inkfunClosingSold, INKYPUMP_START_BLOCK as S } from "@ink-indexer/sdk"
 import type { Address } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { Indexer } from "../src/loop"
 import { badDataError } from "../src/quarantine"
 import { inkfunSource } from "../src/sources/inkfun/index"
@@ -35,7 +35,7 @@ import { swap } from "./v4-scenario"
 let sql: Sql
 let store: Store
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
   await createFakeWrites(sql)
 })

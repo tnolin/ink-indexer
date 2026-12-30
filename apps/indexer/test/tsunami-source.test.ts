@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   CALAMARI_POOL_MANAGER,
   type ChainLog,
@@ -15,7 +15,7 @@ import {
   tsunamiMarketCap,
 } from "@ink-indexer/sdk"
 import { type Address, type Hash, pad, toHex } from "viem"
-import { describe, expect, inject, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { loadTsunamiFixture } from "../../../packages/sdk/test/fixtures"
 import { BlockNotServedError } from "../src/errors"
 import type { Logger } from "../src/log"
@@ -52,7 +52,7 @@ const unknownWarnings = <T extends { msg: string }>(w: T[]) =>
 
 async function setup(opts: { fetch?: Fetch; blockReads?: number; live?: boolean } = {}) {
   const live = opts.live ?? false
-  const sql: Sql = await resetDb(inject("databaseUrl"))
+  const sql: Sql = await resetDb(workerDatabaseUrl())
   const warnings: { msg: string; fields?: Record<string, unknown> }[] = []
   const logger: Logger = (level, msg, fields) => {
     if (level === "warn") warnings.push({ msg, fields })

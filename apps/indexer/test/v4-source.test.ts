@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   CALAMARI_POOL_MANAGER,
   type ChainLog,
@@ -14,7 +14,7 @@ import {
   ZERO_ADDRESS,
 } from "@ink-indexer/sdk"
 import { type Address, type Hash, HttpRequestError, pad, toHex } from "viem"
-import { describe, expect, inject, it } from "vitest"
+import { describe, expect, it } from "vitest"
 import { swapLog, transferLog } from "../../../packages/sdk/test/builders"
 import {
   type CalamariFixtureName,
@@ -623,7 +623,7 @@ describe("v4 source in Calamari pools", () => {
 describe("v4 source through the database", () => {
   /** The InkyPump and v4 sources sharing one registry, in the order `main.ts` runs them. */
   async function db() {
-    const sql: Sql = await resetDb(inject("databaseUrl"))
+    const sql: Sql = await resetDb(workerDatabaseUrl())
     const chain = new FakeChain(B + 10n)
     const pools = new PoolRegistry()
     const ink = inkypumpSource({ sql, chain, logger: () => {}, pools })

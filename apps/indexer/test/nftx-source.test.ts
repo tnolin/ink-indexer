@@ -1,5 +1,5 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   type ChainLog,
   NFTX_FLETH,
@@ -17,7 +17,7 @@ import {
   pad,
   parseAbi,
 } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { loadNftxFixture, type NftxFixtureName } from "../../../packages/sdk/test/fixtures"
 import type { Logger } from "../src/log"
 import { Indexer } from "../src/loop"
@@ -42,7 +42,7 @@ const INIT_BLOCK = 59_737_336n
 let sql: Sql
 let store: Store
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
 })
 afterEach(() => sql.end())
@@ -615,7 +615,7 @@ describe("the NFTX slug", () => {
           init?.signal?.addEventListener("abort", () => rej(new Error("aborted"))),
         ),
     ]) {
-      await resetDb(inject("databaseUrl"))
+      await resetDb(workerDatabaseUrl())
       expect(
         await fetchNftxSlug(LD, { fetch: answer as unknown as Fetch, timeoutMs: 20 }),
       ).toBeNull()

@@ -1,6 +1,6 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Logger } from "../src/log"
 import { Indexer } from "../src/loop"
 import { inkypumpSource } from "../src/sources/inkypump/index"
@@ -13,7 +13,7 @@ import { B, burn, DEAD_KEY, Q96, swap } from "./v4-scenario"
 
 let sql: Sql
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
 })
 afterEach(() => sql.end())
 
@@ -71,7 +71,7 @@ describe("backfill values and reads", () => {
     expect(swaps[0]!.payload.athMarketCap).not.toBe(swaps[1]!.payload.athMarketCap)
 
     await sql.end()
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(workerDatabaseUrl())
     const early = indexerOn(sql, chain)
     await early.init()
     await early.backfill(B, B + 3n)
@@ -93,7 +93,7 @@ describe("backfill values and reads", () => {
     const expected = await rows(sql)
 
     await sql.end()
-    sql = await resetDb(inject("databaseUrl"))
+    sql = await resetDb(workerDatabaseUrl())
     const read = chain.readBalances.bind(chain)
     let refusals = 3
     chain.readBalances = async (pairs, block) => {

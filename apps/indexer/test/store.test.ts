@@ -1,8 +1,8 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { NATIVE_QUOTE_ASSET } from "@ink-indexer/sdk"
 import { type Hash, pad, toHex } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { UnconfirmedAboveHeadError } from "../src/errors"
 import { HookRegistry, nativeHookRows } from "../src/sources/inkypump/hooks"
 import { type Batch, type CurveRow, processLogs } from "../src/sources/inkypump/index"
@@ -25,7 +25,7 @@ let sql: Sql
 let store: Store
 
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
   await seedHooks(sql, nativeHookRows())
 })

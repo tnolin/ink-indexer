@@ -1,6 +1,6 @@
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { nextPruneAt, pruneNft, startPrune } from "../src/sources/nft/prune"
 import { createStore } from "../src/store"
 
@@ -14,7 +14,7 @@ const SALE_CUT = HEAD - 90n * DAY_S
 
 let sql: Sql
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
 })
 afterEach(() => sql.end())
 

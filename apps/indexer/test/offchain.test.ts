@@ -1,5 +1,5 @@
 import { connect, type Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import {
   type NftEvent,
   type NftListingEvent,
@@ -9,7 +9,7 @@ import {
   SCHEMA_VERSION,
 } from "@ink-indexer/events"
 import { type Address, type Hash, pad, toHex } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { UnconfirmedAboveHeadError } from "../src/errors"
 import type { EventRow } from "../src/sources/source"
 import { type Cursor, createStore, type Store } from "../src/store"
@@ -27,7 +27,7 @@ let sql: Sql
 let store: Store
 
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
 })
 afterEach(() => sql.end())
@@ -371,7 +371,7 @@ describe("store.writeOffchain", () => {
 
   it("serialises writeOffchain and writeBatch from separate processes", async () => {
     // A second connection pool and store stand in for a CLI process beside the running indexer.
-    const other = connect(inject("databaseUrl"))
+    const other = connect(workerDatabaseUrl())
     const order: string[] = []
     const { extra, inside, release } = gatedExtra(order)
     try {

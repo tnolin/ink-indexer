@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type {
   BondEvent,
   IndexerEvent,
@@ -23,7 +23,7 @@ import {
   UNISWAP_V4_POOL_MANAGER,
 } from "@ink-indexer/sdk"
 import { type Address, encodeAbiParameters, type Hash, HttpRequestError, pad, toHex } from "viem"
-import { describe, expect, inject, it, vi } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
   type HookitFixtureName,
   loadHookitFixture,
@@ -82,7 +82,7 @@ async function setup(
   opts: { fetch?: Fetch; live?: boolean; api?: Fetch; now?: () => number } = {},
 ) {
   const live = opts.live ?? false
-  const sql: Sql = await resetDb(inject("databaseUrl"))
+  const sql: Sql = await resetDb(workerDatabaseUrl())
   const warnings: { msg: string; fields?: Record<string, unknown> }[] = []
   const reports: { message: string; context?: Record<string, unknown> }[] = []
   const logger: Logger = (level, msg, fields) => {

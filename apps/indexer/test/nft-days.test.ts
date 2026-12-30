@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs"
 import type { Sql } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { MAX_STORED_QTY } from "@ink-indexer/sdk"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import { pruneNft } from "../src/sources/nft/prune"
 import { TIMESTAMP_OFFSET } from "../src/sources/v4/totals"
 import { createStore } from "../src/store"
@@ -16,7 +16,7 @@ const HEAD = blockAt("2026-12-29T03:30:00Z")
 
 let sql: Sql
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   await createStore(sql).writeBatch([], [], {
     cursor: { block: HEAD, hash: `0x${"11".repeat(32)}` },
     head: HEAD,

@@ -1,9 +1,9 @@
 import type { Sql } from "@ink-indexer/db"
 import { connect, PostgresError } from "@ink-indexer/db"
-import { resetDb } from "@ink-indexer/db/testing"
+import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { IndexerEvent } from "@ink-indexer/events"
 import { pad, toHex } from "viem"
-import { afterEach, beforeEach, describe, expect, inject, it } from "vitest"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { Logger } from "../src/log"
 import {
   badDataError,
@@ -23,7 +23,7 @@ let sql: Sql
 let store: Store
 
 beforeEach(async () => {
-  sql = await resetDb(inject("databaseUrl"))
+  sql = await resetDb(workerDatabaseUrl())
   store = createStore(sql)
 })
 afterEach(() => sql.end())
@@ -134,7 +134,7 @@ describe("badDataError", () => {
   })
 
   it("a backend ended with pg_terminate_backend is not bad data", async () => {
-    const own = connect(inject("databaseUrl"))
+    const own = connect(workerDatabaseUrl())
     const err = await thrown(() => own`select pg_terminate_backend(pg_backend_pid())`)
     await own.end({ timeout: 0 })
     expect(err).toBeDefined()
