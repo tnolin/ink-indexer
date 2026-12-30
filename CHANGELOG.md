@@ -4,6 +4,14 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## [indexer-v0.14.1] - 2026-12-30
+
+### Fixed
+
+- Indexer: a backfill no longer scans the whole events table on every step.
+- Indexer: the farm wallet check for NFT mints reads fewer rows.
+- Indexer: a backfill start skips tokens newer than the backfill when it reloads all-time highs.
+
 ## [indexer-v0.14.0] - 2026-12-29
 
 ### Added

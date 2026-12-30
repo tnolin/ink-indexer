@@ -314,14 +314,17 @@ export function mintLiveDue(
 /**
  * Farm wallets' share of the contract's distinct minters, in basis points. A farm wallet is a
  * minter of this contract that, within the farm window before `nowS`, received mints from at least
- * five other contracts whose kind is `drop`. One statement over `nft_mints`.
+ * five other contracts whose kind is `drop`. One statement over `nft_mints`, in a transaction with
+ * more `work_mem` for the grouping of those wallets' mints.
  */
 export async function farmShareBps(
   sql: Sql,
   contract: string,
   nowS: number,
 ): Promise<{ share: number; minters: number }> {
-  const [r] = await sql<{ minters: number; farm: number }[]>`
+  const [r] = await sql.begin(async (tx) => {
+    await tx`set local work_mem = '96MB'`
+    return tx<{ minters: number; farm: number }[]>`
     with c as (
       select first_mint_block
         + (${nowS - FARM_WINDOW_S}::bigint - extract(epoch from first_mint_ts)::bigint) / ${BLOCK_S}
@@ -329,17 +332,22 @@ export async function farmShareBps(
       from indexer.nft_collections where contract = ${contract}
     ),
     mine as (select distinct recipient from indexer.nft_mints where contract = ${contract}),
-    farm as (
-      select m.recipient
+    pairs as (
+      select distinct m.recipient, m.contract
       from indexer.nft_mints m
-      join indexer.nft_collections o on o.contract = m.contract and o.kind = 'drop'
       where m.recipient in (select recipient from mine)
         and m.contract <> ${contract}
         and m.block >= (select from_block from c)
-      group by m.recipient
-      having count(distinct m.contract) >= ${FARM_MIN_OTHER}
+    ),
+    farm as (
+      select p.recipient
+      from pairs p
+      join indexer.nft_collections o on o.contract = p.contract and o.kind = 'drop'
+      group by p.recipient
+      having count(*) >= ${FARM_MIN_OTHER}
     )
     select (select count(*) from mine)::int as minters, (select count(*) from farm)::int as farm`
+  })
   const minters = r?.minters ?? 0
   return { share: minters > 0 ? Math.floor((r!.farm * 10_000) / minters) : 0, minters }
 }

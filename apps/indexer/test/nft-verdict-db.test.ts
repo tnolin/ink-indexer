@@ -17,6 +17,7 @@ import {
 import type { Logger } from "../src/log"
 import { applyMark, parseMark } from "../src/mark-cli"
 import type { NftBatch } from "../src/sources/nft/index"
+import { FARM_MIN_OTHER } from "../src/sources/nft/policy"
 import { createVerdictJob, farmShareBps } from "../src/sources/nft/verdict"
 import { writeRows } from "../src/sources/nft/write"
 import { createAccounts } from "../src/sources/opensea/accounts"
@@ -199,6 +200,27 @@ describe("farmShareBps", () => {
     expect((await farmShareBps(sql, BURST, sec(T0 + 8 * DAY))).share).toBe(0)
     await sql`update indexer.nft_collections set kind = 'continuous' where contract <> ${BURST}`
     expect((await farmShareBps(sql, BURST, at)).share).toBe(0)
+  })
+})
+
+describe("farmShareBps minimum", () => {
+  it("counts each other contract once, from the minimum number of contracts (synthetic)", async () => {
+    const [AT, BELOW, REPEAT] = ["1", "2", "3"].map((d) => `0x${d.repeat(40)}`) as [
+      string,
+      string,
+      string,
+    ]
+    await addCollection(FRESH, { kind: "drop" })
+    await addMints(FRESH, [AT, BELOW, REPEAT], [blockAt(T0 + HOUR)])
+    for (let i = 1; i <= FARM_MIN_OTHER; i++) {
+      const other = `0x${i.toString(16).padStart(40, "c")}`
+      await addCollection(other, { kind: "drop" })
+      const wallets = i < FARM_MIN_OTHER ? [AT, BELOW, REPEAT] : [AT]
+      // REPEAT mints the first contract several times: more mints than the minimum, fewer contracts.
+      if (i === 1) wallets.push(REPEAT, REPEAT)
+      await addMints(other, wallets, [blockAt(T0 + HOUR)])
+    }
+    expect(await farmShareBps(sql, FRESH, sec(T0 + DAY))).toEqual({ share: 3333, minters: 3 })
   })
 })
 
