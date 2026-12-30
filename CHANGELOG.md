@@ -4,6 +4,8 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## [indexer-v0.14.0] - 2026-12-29
+
 ### Added
 
 - Indexer: every Uniswap v4 pool on Ink, and its price and volume per hour, in `indexer.v4_pool_hours` (`v4_pool_hours_all` includes the current hour). See ADR 0056.
