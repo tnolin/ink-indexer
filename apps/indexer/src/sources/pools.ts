@@ -234,6 +234,9 @@ export class PoolRegistry {
             from indexer.events e
             where e.entity = t.address and e.type in ('launchpad.trade', 'launchpad.swap')
               and e.block <= ${asOf.toString()}
+              -- A token created after the block has no events to read. The condition belongs here:
+              -- outside the lateral it would leave that token's stored ath in place.
+              and t.created_block <= ${asOf.toString()}
             order by (e.payload->>'marketCap')::numeric desc, e.block
             limit 1
           ) best on true

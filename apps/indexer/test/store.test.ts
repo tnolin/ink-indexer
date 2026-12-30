@@ -427,6 +427,22 @@ describe("store writes without the cursor", () => {
     expect(await flags()).toEqual([{ block: B + 10n, confirmed: false }])
   })
 
+  it("rolls back when a confirmed row is already above an unconfirmed one (synthetic)", async () => {
+    await store.writeBatch([only(await rowAt(B + 10n, 1), await rowAt(B + 10n, 2))], [], {
+      cursor: { block: B + 10n, hash: pad(toHex(1), { size: 32 }) as Hash },
+      head: B + 10n,
+    })
+    await sql`update indexer.events set confirmed = true where log_index = 2`
+    await expect(store.writeBatch([], [], { cursor: null, head: B + 10n })).rejects.toBeInstanceOf(
+      UnconfirmedAboveHeadError,
+    )
+  })
+
+  it("commits when no row is confirmed", async () => {
+    await store.writeBatch([only(await rowAt(B + 10n, 1))], [], { cursor: null, head: B + 10n })
+    expect(await flags()).toEqual([{ block: B + 10n, confirmed: false }])
+  })
+
   it("leaves its own head-block rows unconfirmed and commits when nothing confirmed lies above an unconfirmed row", async () => {
     await store.writeBatch([only(await rowAt(B + 5n, 1), await rowAt(B + 10n, 2))], [], {
       cursor: null,

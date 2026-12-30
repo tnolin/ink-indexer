@@ -140,10 +140,10 @@ export function createStore(sql: Sql) {
         // `confirmed and id > $1` would pass it for good.
         if (!opts.cursor) {
           const [row] = await tx<{ crossed: boolean }[]>`
-            select exists (
-              select 1 from indexer.events
-              where confirmed and id > (select min(id) from indexer.events where not confirmed)
-            ) as crossed`
+            select coalesce(
+              (select max(id) from indexer.events where confirmed)
+                > (select min(id) from indexer.events where not confirmed),
+              false) as crossed`
           if (row?.crossed) throw new UnconfirmedAboveHeadError(opts.head)
         }
         if (opts.cursor) {
