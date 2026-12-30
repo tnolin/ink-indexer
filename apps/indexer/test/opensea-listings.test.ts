@@ -68,6 +68,11 @@ const log: Logger = (level, msg) => {
 }
 const report = (e: unknown) => void reports.push(e)
 const budget: Budget = { take: () => takeBudget(), block: async () => {} }
+/** Holds the next budget request. Resolves, once it is made, with the function that grants it. */
+const heldBudget = () =>
+  new Promise<() => void>((asked) => {
+    takeBudget = () => new Promise<boolean>((r) => asked(() => r(true)))
+  })
 
 async function addCollection(contract: string, slug: string, extra: Record<string, unknown> = {}) {
   await sql`insert into indexer.nft_collections ${sql({
@@ -412,12 +417,12 @@ describe("the filter", () => {
   })
 
   it("a cancel that arrives while the listing waits is handled after it", async () => {
-    let release!: () => void
-    takeBudget = () => new Promise<boolean>((r) => (release = () => r(true)))
+    const asked = heldBudget()
     const s = setup({ [nftPath(RANKED)]: ranked() })
     const order = hash()
     const first = s.handle(listed({ token: RANKED, price: NEAR, hash: order }))
     const cancel = s.handle(ends("item_cancelled", RANKED, order))
+    const release = await asked
     await new Promise((r) => setTimeout(r, 50))
     expect(await listingEvents()).toEqual([])
     release()
@@ -477,14 +482,14 @@ describe("the floor", () => {
   it("stale floor triggers one stats refresh and waits", async () => {
     await sql`delete from indexer.nft_stats`
     await addFloor(PRTSCN, FLOOR, T0 - 3 * HOUR)
-    let release!: () => void
-    takeBudget = () => new Promise<boolean>((r) => (release = () => r(true)))
+    const asked = heldBudget()
     const s = setup({ [statsPath]: osStats(0.2) })
     // Two listings of the collection at once share the one refresh.
     const both = Promise.all([
       s.handle(listed({ token: "1", price: 3n * FLOOR })),
       s.handle(listed({ token: "2", price: 3n * FLOOR })),
     ])
+    const release = await asked
     await new Promise((r) => setTimeout(r, 50))
     expect(await listingEvents()).toEqual([])
     release()
