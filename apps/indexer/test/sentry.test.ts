@@ -28,6 +28,7 @@ describe("initSentry", () => {
         dsn: "https://k@o1.ingest.sentry.io/1",
         release: "v0.2.0",
         environment: "production",
+        attachStacktrace: false,
         dataCollection: {
           userInfo: false,
           cookies: false,
@@ -61,7 +62,11 @@ describe("Reporter.error", () => {
     })
     expect(sdk.captureMessage).toHaveBeenCalledWith(
       "inkfun skipped blocks 1 to 2 after a refused write",
-      { level: "error", extra: { source: "inkfun", sqlstate: "22003" } },
+      {
+        level: "error",
+        extra: { source: "inkfun", sqlstate: "22003" },
+        fingerprint: ["inkfun skipped blocks 1 to 2 after a refused write"],
+      },
     )
     const opts = sdk.init.mock.calls[0]?.[0] as { beforeSend: (e: Ev) => Ev | null }
     const out = opts.beforeSend({
@@ -78,6 +83,18 @@ describe("Reporter.error", () => {
   })
 })
 
+describe("message grouping", () => {
+  it("fingerprints each message by its reason, so a new reason opens its own issue", () => {
+    const sdk = fakeSdk()
+    const r = initSentry({ SENTRY_DSN: "https://k@o1.ingest.sentry.io/1" }, sdk)
+    r.error("a launch was skipped", { reason: "pair" })
+    expect(sdk.captureMessage).toHaveBeenCalledWith(
+      "a launch was skipped",
+      expect.objectContaining({ fingerprint: ["a launch was skipped", "pair"] }),
+    )
+  })
+})
+
 describe("Reporter.warn", () => {
   it("sends a warning-level message with its context when SENTRY_DSN is set", () => {
     const sdk = fakeSdk()
@@ -88,6 +105,7 @@ describe("Reporter.warn", () => {
       {
         level: "warning",
         extra: { factory: "0xabc" },
+        fingerprint: ["a Master launch had no LaunchConfigured event"],
       },
     )
   })

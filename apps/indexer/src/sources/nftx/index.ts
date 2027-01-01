@@ -66,7 +66,7 @@ export type NftxDeps = {
   /** Block-sender reads a backfill span keeps in flight; tests lower it. */
   blockReads?: number
   /** Where a trusted contract's undecodable log is reported; none by default. */
-  report?: Pick<Reporter, "warn">
+  report?: Pick<Reporter, "error">
   /**
    * OpenSea's rank lookup, set while the OpenSea services run. A live listing priced within a tenth
    * of the floor asks it for the item's rank; with none set, listings carry cached ranks only.

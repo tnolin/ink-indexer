@@ -89,7 +89,7 @@ export function sentrylauncherSource(deps: {
   sql: Sql
   chain: Pick<Chain, "getBlockSenders" | "readTotalSupplies" | "readSentrylauncherTokens">
   logger: Logger
-  report?: Pick<Reporter, "warn">
+  report?: Pick<Reporter, "error">
   pools: PoolRegistry
   /** For the token API; tests inject both. */
   fetch?: typeof fetch
@@ -99,7 +99,7 @@ export function sentrylauncherSource(deps: {
   now?: () => number
 }): Source<SentrylauncherBatch, null> {
   const { chain, logger, pools } = deps
-  const report = deps.report ?? { warn: () => {} }
+  const report = deps.report ?? { error: () => {} }
   const dropped = droppedLogs({
     source: "sentrylauncher",
     logger,
@@ -125,10 +125,12 @@ export function sentrylauncherSource(deps: {
       } else if (live) {
         // A backfill reads old changes, which need no one's attention.
         const fields = { factory: log.address, tx: log.transactionHash }
-        if (d.kind === "upgraded") report.warn("a Sentry factory was upgraded", fields)
+        if (d.kind === "upgraded")
+          report.error("a Sentry factory was upgraded", { ...fields, reason: "upgraded" })
         else
-          report.warn("a Sentry factory changed its pairs", {
+          report.error("a Sentry factory changed its pairs", {
             ...fields,
+            reason: d.change,
             change: d.change,
             pair: d.pair,
           })
@@ -158,7 +160,7 @@ export function sentrylauncherSource(deps: {
   function skip(c: Candidate, reason: string) {
     const fields = { token: c.token, tx: c.log.transactionHash, factory: c.factory, reason }
     logger("warn", "a Sentry launch was skipped", fields)
-    report.warn("a Sentry launch was skipped", fields)
+    report.error("a Sentry launch was skipped", fields)
   }
 
   async function process(

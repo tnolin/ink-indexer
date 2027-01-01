@@ -67,7 +67,7 @@ type Case = {
   build(deps: {
     logger: Logger
     now: () => number
-    report: Pick<Reporter, "warn">
+    report: Pick<Reporter, "error">
   }): Promise<(logs: ChainLog[]) => Promise<unknown>>
 }
 
@@ -135,6 +135,7 @@ const CASES: Case[] = [
         pools: new PoolRegistry(),
         ipfs: { gateway: "https://gw.example" },
         ...d,
+        report: { warn: () => {}, ...d.report },
       })
       return processWith(source as never, 1, 0)
     },
@@ -212,7 +213,7 @@ for (const c of CASES) {
       if (level === "warn") warnings.push({ msg, fields: fields ?? {} })
     }
     const report = {
-      warn: (message: string, context?: Record<string, unknown>) =>
+      error: (message: string, context?: Record<string, unknown>) =>
         reports.push({ message, context }),
     }
     const dropWarnings = () => warnings.filter((w) => w.msg === DROPPED)

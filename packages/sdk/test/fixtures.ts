@@ -444,6 +444,7 @@ export const CHIMERA_FIXTURES = [
   "chimera-gm-launch",
   "chimera-wired-activation",
   "chimera-wired-buy",
+  "chimera-eth-launch",
 ] as const
 export type ChimeraFixtureName = (typeof CHIMERA_FIXTURES)[number]
 

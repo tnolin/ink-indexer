@@ -1,5 +1,5 @@
 import {
-  CHIMERA_HOOK,
+  CALAMARI_POOL_MANAGER,
   chimeraLaunchEvent,
   chimeraLaunchId,
   chimeraLaunchPool,
@@ -11,14 +11,16 @@ import type { Address, Hash } from "viem"
 import type { Chain } from "../../chain"
 import { BlockNotServedError } from "../../errors"
 import type { Logger } from "../../log"
+import type { Reporter } from "../../sentry"
 import type { PoolEntry, PoolRegistry } from "../pools"
 import { servedAt } from "../senders"
 import type { EventRow } from "../source"
 import type { LaunchRow } from "./index"
 
-/** What the writer needs of a Chimera token; its id, hook and phase are the same for every Chimera token. */
+/** What the writer needs of a Chimera token; its id follows from the address and its phase is always `pool`. */
 export type ChimeraTokenRow = {
   address: Address
+  hook: Address
   creator: Address
   name: string | null
   ticker: string | null
@@ -37,11 +39,12 @@ type Placed = {
 
 /**
  * A Chimera campaign is also a token that trades in a Uniswap v4 pool from its first block. For
- * each campaign: the pool's key and launch range come from the PoolManager's logs at the campaign's
- * block, the supply is read once, the pool is registered so the `v4` source indexes its swaps, and
- * `launchpad.launch` is emitted under its own `sub` (the campaign's log already holds `nft.launch`
- * under the empty one). A campaign the token side cannot place is skipped with a warning and keeps
- * its `nft.launch`; a failed read fails the span so the loop retries it.
+ * each campaign: the pool's key and launch range come from the two PoolManagers' logs at the
+ * campaign's block, the supply is read once, the pool is registered so the `v4` source indexes its
+ * swaps, and `launchpad.launch` is emitted under its own `sub` (the campaign's log already holds
+ * `nft.launch` under the empty one). A campaign the token side cannot place is skipped with a
+ * warning and an error report and keeps its `nft.launch`; a failed read fails the span so the loop
+ * retries it.
  */
 export async function chimeraTokenSide(
   launches: LaunchRow[],
@@ -49,6 +52,7 @@ export async function chimeraTokenSide(
     chain: Pick<Chain, "getLogs" | "getBlockNumber" | "readChimeraSupplies">
     pools: PoolRegistry
     logger: Logger
+    report?: Pick<Reporter, "error">
   },
   at: {
     toBlock: bigint
@@ -60,17 +64,17 @@ export async function chimeraTokenSide(
   },
 ): Promise<{ tokens: ChimeraTokenRow[]; pools: PoolEntry[]; events: EventRow[] }> {
   const { chain, pools, logger } = deps
-  const skip = (l: LaunchRow, reason: string) =>
-    logger("warn", "skipping the token of a Chimera campaign", {
-      token: l.token,
-      poolId: l.poolId,
-      reason,
-    })
+  const skip = (l: LaunchRow, reason: string) => {
+    const message = "skipping the token of a Chimera campaign"
+    const fields = { token: l.token, poolId: l.poolId, tx: l.txHash, reason }
+    logger("warn", message, fields)
+    deps.report?.error(message, fields)
+  }
 
   const placed: Placed[] = []
   for (const launch of launches) {
     const read = await chain.getLogs(launch.block, launch.block, {
-      address: UNISWAP_V4_POOL_MANAGER,
+      address: [UNISWAP_V4_POOL_MANAGER, CALAMARI_POOL_MANAGER],
       topics: [[INITIALIZE_TOPIC, MODIFY_LIQUIDITY_TOPIC], launch.poolId],
     })
     if (read.toBlock < launch.block) throw new BlockNotServedError(launch.block)
@@ -107,6 +111,8 @@ export async function chimeraTokenSide(
       l,
       {
         quoteAsset: pool.quoteAsset,
+        hook: pool.hook,
+        poolManager: pool.poolManager,
         supply,
         name: names?.name ?? null,
         ticker: names?.symbol ?? null,
@@ -115,14 +121,14 @@ export async function chimeraTokenSide(
     )
     const entry: PoolEntry = {
       poolId: l.poolId,
-      poolManager: UNISWAP_V4_POOL_MANAGER,
+      poolManager: pool.poolManager,
       token: l.token,
       launchId: chimeraLaunchId(l.token),
       launchpad: "chimera",
       quoteAsset: pool.quoteAsset,
       tokenIsCurrency0: pool.tokenIsCurrency0,
       createdBlock: l.block,
-      hook: CHIMERA_HOOK,
+      hook: pool.hook,
       tickLower: pool.tickLower,
       tickUpper: pool.tickUpper,
     }
@@ -131,6 +137,7 @@ export async function chimeraTokenSide(
     pools.add(entry, supply, l.block)
     out.tokens.push({
       address: l.token,
+      hook: pool.hook,
       creator: l.creator,
       name: event.name,
       ticker: event.ticker,

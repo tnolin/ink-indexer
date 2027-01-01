@@ -26,6 +26,8 @@ import type { Chain } from "../../chain"
 import { BlockNotServedError } from "../../errors"
 import type { Logger } from "../../log"
 import type { LogFilter } from "../../rpc"
+import type { Reporter } from "../../sentry"
+import { droppedLogs } from "../dropped"
 import { seenItems } from "../opensea/listings"
 import { cachedRanks, itemKey } from "../opensea/ranks"
 import { latestFloors } from "../opensea/stats"
@@ -155,6 +157,8 @@ export type NftDeps = {
     | "readChimeraSupplies"
   >
   logger: Logger
+  /** Where a skipped Chimera token and an undecodable campaign log are reported; none by default. */
+  report?: Pick<Reporter, "error">
   /** The registry the `v4` source reads: a Chimera campaign's pool is registered here. */
   pools: PoolRegistry
   /** Whether this process runs the NFTX source, asked per batch: only then does a sale's floor take the pool's price into account. */
@@ -225,11 +229,18 @@ const [MINTS_721, BURNS_721, MINTS_1155, BURNS_1155, SEADROP, SEAPORT, CHIMERA, 
  * also becomes an `nft.sale` event.
  */
 export function nftSource(deps: NftDeps): Source<NftBatch, null> {
+  // The Chimera filter names the factory, so every log that reaches this is from a trusted contract.
+  const dropped = droppedLogs({
+    source: "nft",
+    logger: deps.logger,
+    topics: [NFT_TOPICS.campaignCreated],
+    report: deps.report,
+  })
   return {
     name: "nft",
     groups: SOURCE_GROUPS.nft,
     filters: (only) => FILTERS.map((f, i) => pick(only, FILTER_GROUPS[i]!, f)),
-    process: (logs, ctx) => processLogs(logs, deps, ctx.toBlock, ctx),
+    process: (logs, ctx) => processLogs(logs, deps, ctx.toBlock, { ...ctx, dropped }),
     write: writeRows,
     prepareRollback: async () => null,
     rollback: (tx, fork) => rollbackRows(tx, fork),
@@ -258,7 +269,9 @@ export async function processLogs(
   logs: ChainLog[][],
   deps: NftDeps,
   toBlock: bigint,
-  ctx: { live: boolean; readStateAt?: bigint | null } = { live: false },
+  ctx: { live: boolean; readStateAt?: bigint | null; dropped?: (log: ChainLog) => void } = {
+    live: false,
+  },
 ): Promise<NftBatch> {
   const { logger } = deps
   const empty: ChainLog[] = []
@@ -373,7 +386,10 @@ export async function processLogs(
   const launches: LaunchRow[] = []
   for (const l of at(CHIMERA)) {
     const d = decodeChimeraCampaign(l)
-    if (!d) continue
+    if (!d) {
+      ctx.dropped?.(l)
+      continue
+    }
     seen(l)
     launches.push({
       txHash: l.transactionHash,

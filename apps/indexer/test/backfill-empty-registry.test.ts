@@ -66,7 +66,7 @@ function indexerOn(chain: FakeChain, db: Sql) {
               ? Response.json(doc)
               : new Response("", { status: 404 })) as typeof fetch,
         },
-        report: { warn: () => {} },
+        report: { warn: () => {}, error: () => {} },
       }),
       v4Source({ sql: db, chain, logger, pools }),
     ],

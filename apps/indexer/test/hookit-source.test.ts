@@ -85,6 +85,7 @@ async function setup(
   const sql: Sql = await resetDb(workerDatabaseUrl())
   const warnings: { msg: string; fields?: Record<string, unknown> }[] = []
   const reports: { message: string; context?: Record<string, unknown> }[] = []
+  const errors: string[] = []
   const logger: Logger = (level, msg, fields) => {
     if (level === "warn") warnings.push({ msg, fields })
   }
@@ -98,7 +99,13 @@ async function setup(
     ipfs: { gateway: GATEWAY, fetch: opts.fetch ?? metadataFetch() },
     api: opts.api,
     now: opts.now,
-    report: { warn: (message, context) => reports.push({ message, context }) },
+    report: {
+      warn: (message, context) => reports.push({ message, context }),
+      error: (message, context) => {
+        errors.push(message)
+        reports.push({ message, context })
+      },
+    },
   })
   // InkyPump's rollback removes the token, trade, pool and ath rows above a fork for every launchpad.
   const inkypump = inkypumpSource({ sql, chain, logger, pools })
@@ -180,6 +187,7 @@ async function setup(
     addHistory,
     warnings,
     reports,
+    errors,
     seed,
     batchOf,
     ingest,
@@ -666,6 +674,7 @@ describe("Hookit Master launch without LaunchConfigured", () => {
           SKIPPED_REPORT,
           SKIPPED_REPORT,
         ])
+        expect(t.errors).toEqual([SKIPPED_REPORT, SKIPPED_REPORT])
         expect(t.reports[1]!.context).toMatchObject({
           token: f.tokens[0]!.token,
           tx: f.txHash,
@@ -1569,6 +1578,8 @@ describe("Hookit V3 launches", () => {
       expect(t.reports.map((r) => r.message)).toEqual([
         "a V3 launch was skipped for want of a configuration or market",
       ])
+      expect(t.errors).toEqual(["a V3 launch was skipped for want of a configuration or market"])
+      expect(t.reports[0]!.context).toMatchObject({ reason: expect.any(String) })
     } finally {
       await t.sql.end()
     }
@@ -1642,6 +1653,7 @@ describe("Hookit's API", () => {
     } finally {
       await t.sql.end()
     }
+    expect(new Set(t.errors)).toEqual(new Set(["Hookit lists a factory the indexer does not know"]))
   })
 
   it("logs a launch list over 4 MB as unread", async () => {

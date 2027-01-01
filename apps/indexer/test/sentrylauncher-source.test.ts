@@ -64,7 +64,7 @@ async function setup(opts: { live?: boolean; fetch?: typeof fetch } = {}) {
     if (level === "warn") warnings.push({ msg, fields })
   }
   const report = {
-    warn: (message: string, context?: Record<string, unknown>) =>
+    error: (message: string, context?: Record<string, unknown>) =>
       void reports.push({ message, context }),
   }
   const chain = new FakeChain(64_000_000n)
@@ -499,6 +499,12 @@ describe("warnings about the factories", () => {
 
   it("reports pair changes and upgrades once each while live, with factory and transaction", async () => {
     const reports = await run(true, changes)
+    expect(reports.map((r) => r.context?.reason)).toEqual([
+      expect.any(String),
+      expect.any(String),
+      "upgraded",
+      "upgraded",
+    ])
     expect(reports.map((r) => [r.message, r.context?.factory, r.context?.tx])).toEqual([
       ["a Sentry factory changed its pairs", SENTRYLAUNCHER_V4_FACTORY, TX],
       ["a Sentry factory changed its pairs", SENTRYLAUNCHER_V5_FACTORY, TX],

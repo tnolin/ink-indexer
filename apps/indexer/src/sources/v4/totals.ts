@@ -66,7 +66,7 @@ const s = (x: bigint) => x.toString()
 export function v4TotalsSource(deps: {
   logger: Logger
   now?: () => number
-  report?: Pick<Reporter, "warn">
+  report?: Pick<Reporter, "error">
 }): Source<V4TotalsBatch, null> {
   const dropped = droppedLogs({
     source: "v4totals",

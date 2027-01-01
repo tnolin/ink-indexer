@@ -180,7 +180,7 @@ For `hookit`:
 
 For `chimera`, a campaign launched from the Chimera factory also becomes a token:
 
-- Its `launchpad.launch` comes from the campaign's `CampaignCreated` log, with `launchId` the token's address left-padded to 32 bytes, `startsInPool: true`, `targetRaise: null`, the pool's `hook` (ChimeraHook404), the pool's quote asset (WETH) and `poolId`.
+- Its `launchpad.launch` comes from the campaign's `CampaignCreated` log, with `launchId` the token's address left-padded to 32 bytes, `startsInPool: true`, `targetRaise: null`, the pool's `hook`, quote asset (WETH or native ETH), `poolId` and `poolManager` (Uniswap's or Calamari's).
 - `totalSupply` and every swap's `supply` are the token's constant supply, `totalSupply + permanentSupply × unit`. Activating an NFT burns `unit` tokens to the zero address and redeeming one mints them back, so `totalSupply` alone changes with every activation while the sum does not.
 - On a swap, `quoteLiquidity` and `tokenLiquidity` are the amounts inside the launch range.
 - The `nft.launch` event of the same log describes the collection.

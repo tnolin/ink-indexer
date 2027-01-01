@@ -1,7 +1,7 @@
 # 0050. Chimera token supply
 
 Date: 2026-12-10
-Status: Accepted
+Status: Accepted. The accepted pool hooks and PoolManagers are set by [ADR 0057](0057-chimera-pool-hooks-and-skip-reports.md).
 
 ## Context
 

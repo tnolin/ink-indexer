@@ -98,7 +98,7 @@ export function v4Source(deps: {
   /** The clock the dropped-log warning limit reads; tests inject one. */
   now?: () => number
   /** Where a trusted contract's undecodable log is reported; none by default. */
-  report?: Pick<Reporter, "warn">
+  report?: Pick<Reporter, "error">
 }): Source<V4Batch, RollbackReads> {
   const { sql, chain, pools } = deps
   const dropped = droppedLogs({
