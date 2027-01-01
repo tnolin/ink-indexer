@@ -22,7 +22,7 @@ export function droppedLogs(deps: {
   topics: readonly Hex[]
   /** The emitters whose logs the source trusts; every emitter when absent. */
   trusted?: (emitter: Address) => boolean
-  report?: Pick<Reporter, "warn">
+  report?: Pick<Reporter, "error">
   now?: () => number
   intervalMs?: number
   maxEmitters?: number
@@ -52,11 +52,13 @@ export function droppedLogs(deps: {
         return
       }
       emitters.set(log.address, { last: at, dropped: 0 })
-      deps.report?.warn("a trusted contract emitted a log that does not decode", {
+      deps.report?.error("a trusted contract emitted a log that does not decode", {
         source,
         emitter: log.address,
         tx: log.transactionHash,
         logIndex: log.logIndex,
+        // The reason names the source and emitter, so each contract opens its own issue.
+        reason: `${source} ${log.address}`,
       })
     } else if (at - seen.last < interval) {
       seen.dropped += 1

@@ -2,6 +2,8 @@ import type { Sql } from "@ink-indexer/db"
 import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import type { LaunchEvent, SwapEvent } from "@ink-indexer/events"
 import {
+  CALAMARI_POOL_MANAGER,
+  CHIMERA_FACTORY,
   CHIMERA_HOOK,
   type ChainLog,
   chimeraLaunchId,
@@ -13,6 +15,7 @@ import {
   reservesInRange,
   SWAP_TOPIC,
   UNISWAP_V4_POOL_MANAGER,
+  ZERO_ADDRESS,
 } from "@ink-indexer/sdk"
 import type { Address, Hash, Hex } from "viem"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
@@ -61,17 +64,22 @@ function build(head: bigint) {
   const logger = (level: Level, msg: string, fields?: Record<string, unknown>) => {
     if (level === "warn") warnings.push({ msg, fields })
   }
+  const reports: { message: string; context?: Record<string, unknown> }[] = []
+  const report = {
+    error: (message: string, context?: Record<string, unknown>) =>
+      void reports.push({ message, context }),
+  }
   const idx = new Indexer({
     chain,
     store,
     logger,
     sources: [
       inkypumpSource({ sql, chain, logger, pools }),
-      nftSource({ sql, chain, logger, pools, combineNftx: () => false }),
+      nftSource({ sql, chain, logger, report, pools, combineNftx: () => false }),
       v4Source({ sql, chain, logger, pools }),
     ],
   })
-  return { chain, pools, idx, warnings }
+  return { chain, pools, idx, warnings, reports }
 }
 
 /** The recorded logs of a transaction and its sender, as the chain holds them. */
@@ -81,6 +89,10 @@ function addTx(chain: FakeChain, f: ChimeraFixture, only: (l: ChainLog) => boole
   chain.senders.get(f.blockNumber)!.timestamp = f.timestamp
   chain.blockTimes.set(f.blockNumber, BigInt(f.timestamp))
 }
+
+/** The token side's read of a campaign's pool: both launch topics, for one pool id. */
+const isPoolRead = (f: { topics: unknown[] }) =>
+  Array.isArray(f.topics[0]) && f.topics[0].includes(INITIALIZE_TOPIC) && f.topics.length === 2
 
 const launchOf = (name: "chimera-wired-launch" | "chimera-gm-launch") => {
   const f = loadChimeraFixture(name)
@@ -188,6 +200,7 @@ describe("the nft source writes Chimera tokens", () => {
     })
     expect(t.pools.byId(WIRED_POOL)).toMatchObject({ tickLower: -887220, tickUpper: 62160 })
     expect(t.warnings).toEqual([])
+    expect(t.reports).toEqual([])
   })
 
   it("GM+'s pool is registered with the token as currency0 and WETH as quote", async () => {
@@ -232,22 +245,77 @@ describe("a campaign the token side cannot place", () => {
     expect(rows.pools).toEqual([])
     expect(rows.events.map((e) => e.type)).toEqual(["nft.launch"])
     expect(rows.launches).toHaveLength(1)
-    expect(t.warnings).toEqual([
-      {
-        msg: "skipping the token of a Chimera campaign",
-        fields: { token: WIRED, poolId: WIRED_POOL, reason },
-      },
+    const fields = { token: WIRED, poolId: WIRED_POOL, tx: t.f.txHash, reason }
+    expect(t.warnings).toEqual([{ msg: "skipping the token of a Chimera campaign", fields }])
+    expect(t.reports).toEqual([
+      { message: "skipping the token of a Chimera campaign", context: fields },
     ])
   }
 
-  it("a campaign whose pool hook is not ChimeraHook404 is skipped with one warning and keeps its nft.launch (synthetic)", async () => {
+  const isInit = (l: ChainLog) =>
+    l.address === UNISWAP_V4_POOL_MANAGER && l.topics[0] === INITIALIZE_TOPIC
+
+  it("a pool id initialized in both PoolManagers is skipped with one report (synthetic)", async () => {
+    const t = withCampaign("chimera-wired-launch", LAUNCH_BLOCK + 5n)
+    const init = t.chain.logs.find(isInit)!
+    t.chain.add({ ...init, address: CALAMARI_POOL_MANAGER, logIndex: 999 })
+    await expectSkipped(t, "two-managers")
+  })
+
+  it("a campaign with no liquidity is skipped with one report (synthetic)", async () => {
+    const t = withCampaign(
+      "chimera-wired-launch",
+      LAUNCH_BLOCK + 5n,
+      (l) => l.topics[0] !== MODIFY_LIQUIDITY_TOPIC,
+    )
+    await expectSkipped(t, "no-liquidity")
+  })
+
+  it("a campaign whose pool does not hold its token is skipped with one report (synthetic)", async () => {
     const t = withCampaign("chimera-wired-launch", LAUNCH_BLOCK + 5n)
     t.chain.logs = t.chain.logs.map((l) =>
-      l.topics[0] === INITIALIZE_TOPIC && l.address === UNISWAP_V4_POOL_MANAGER
-        ? { ...l, data: l.data.replace(CHIMERA_HOOK.slice(2), "1".repeat(40)) as Hex }
-        : l,
+      isInit(l) ? { ...l, topics: [l.topics[0]!, l.topics[1]!, l.topics[2]!, l.topics[2]!] } : l,
     )
-    await expectSkipped(t, "hook")
+    await expectSkipped(t, "currencies")
+  })
+
+  it("the same pool id initialized in the other PoolManager by another transaction changes nothing (synthetic)", async () => {
+    const t = withCampaign("chimera-wired-launch", LAUNCH_BLOCK + 5n)
+    const init = t.chain.logs.find(isInit)!
+    t.chain.add({
+      ...init,
+      address: CALAMARI_POOL_MANAGER,
+      transactionHash: `0x${"22".repeat(32)}` as Hash,
+      logIndex: 999,
+    })
+    await t.idx.init()
+    await t.idx.backfill(LAUNCH_BLOCK, LAUNCH_BLOCK)
+    const rows = await rowsOf()
+    expect(rows.pools).toHaveLength(1)
+    expect(rows.pools[0]).toMatchObject({ pool_manager: UNISWAP_V4_POOL_MANAGER })
+    expect(rows.events.find((e) => e.type === "launchpad.launch")!.payload).toEqual(
+      WIRED_LAUNCH_EVENT,
+    )
+    expect(t.reports).toEqual([])
+  })
+
+  it("a factory CampaignCreated that does not decode is reported once (synthetic)", async () => {
+    const t = withCampaign("chimera-wired-launch", LAUNCH_BLOCK + 5n)
+    t.chain.logs = t.chain.logs.map((l) =>
+      l.address === CHIMERA_FACTORY && decodeChimeraCampaign(l) ? { ...l, data: "0x12" as Hex } : l,
+    )
+    await t.idx.init()
+    await t.idx.backfill(LAUNCH_BLOCK, LAUNCH_BLOCK)
+    expect(t.reports).toEqual([
+      {
+        message: "a trusted contract emitted a log that does not decode",
+        context: expect.objectContaining({
+          source: "nft",
+          emitter: CHIMERA_FACTORY,
+          tx: t.f.txHash,
+        }),
+      },
+    ])
   })
 
   it("a campaign whose supply read reverts is skipped with one warning", async () => {
@@ -265,8 +333,7 @@ describe("a campaign the token side cannot place", () => {
     const t = withCampaign("chimera-wired-launch", LAUNCH_BLOCK + 5n)
     const getLogs = t.chain.getLogs.bind(t.chain)
     t.chain.getLogs = async (from, to, filter) => {
-      if (filter.address === UNISWAP_V4_POOL_MANAGER && Array.isArray(filter.topics[0]))
-        throw new Error("socket hang up")
+      if (isPoolRead(filter)) throw new Error("socket hang up")
       return getLogs(from, to, filter)
     }
     await t.idx.init()
@@ -283,12 +350,7 @@ describe("a campaign the token side cannot place", () => {
     const getLogs = t.chain.getLogs.bind(t.chain)
     let unserved = 1
     t.chain.getLogs = async (from, to, filter) => {
-      if (
-        filter.address === UNISWAP_V4_POOL_MANAGER &&
-        Array.isArray(filter.topics[0]) &&
-        unserved-- > 0
-      )
-        return { logs: [], toBlock: from - 1n }
+      if (isPoolRead(filter) && unserved-- > 0) return { logs: [], toBlock: from - 1n }
       return getLogs(from, to, filter)
     }
     await t.idx.init()
@@ -488,5 +550,82 @@ describe("Chimera swaps", () => {
     expect(await sql`select address from indexer.tokens`).toEqual([{ address: WIRED }])
     const launch = (await rowsOf()).events.find((e) => e.type === "launchpad.launch")!
     expect((launch.payload as LaunchEvent).launchpad).toBe("chimera")
+  })
+})
+
+describe("a campaign on another hook, quoted in native ETH", () => {
+  const HOOK = "0x680af79c5efc04bbe170add64242a70f36ebaddc"
+  const TOKEN = "0xe324752010288f9eb2d4e16fc5cc7e5c197799ba"
+  const POOL = "0x8bba248f829df381a1999f41b0e51fd68fc98d822458e8aa9d113bf2e385ce49" as Hash
+  const f = loadChimeraFixture("chimera-eth-launch")
+
+  async function launched() {
+    const t = build(f.blockNumber + 5n)
+    addTx(t.chain, f)
+    const s = f.supplies[0]!
+    t.chain.chimeraSupplies.set(s.token, s.totalSupply + s.permanentSupply * s.unit)
+    t.chain.erc20Names.set(s.token, { symbol: "TEST", name: "Test" })
+    await t.idx.init()
+    await store.writeBatch([], [], {
+      cursor: { block: f.blockNumber - 1n, hash: t.chain.hashOf(f.blockNumber - 1n) },
+      head: t.chain.head,
+    })
+    await t.idx.trigger()
+    return t
+  }
+
+  it("writes its token, its pool in Calamari's PoolManager, one launch and its buy and sell", async () => {
+    const t = await launched()
+    const rows = await rowsOf()
+    const launches = rows.events.filter((e) => e.type === "launchpad.launch")
+    expect(launches).toHaveLength(1)
+    expect(launches[0]!.payload).toMatchObject({
+      token: TOKEN,
+      hook: HOOK,
+      quoteAsset: ZERO_ADDRESS,
+      poolId: POOL,
+      poolManager: CALAMARI_POOL_MANAGER,
+      totalSupply: "1000000000000000000000",
+    })
+    expect(rows.tokens).toHaveLength(1)
+    expect(rows.tokens[0]).toMatchObject({ address: TOKEN, hook: HOOK, quote_asset: ZERO_ADDRESS })
+    expect(rows.pools).toHaveLength(1)
+    expect(rows.pools[0]).toMatchObject({
+      pool_id: POOL,
+      pool_manager: CALAMARI_POOL_MANAGER,
+      hook: HOOK,
+      quote_asset: ZERO_ADDRESS,
+      token_is_currency0: false,
+    })
+    expect(t.pools.byId(POOL)).toMatchObject({ poolManager: CALAMARI_POOL_MANAGER, hook: HOOK })
+    const swaps = rows.events.filter((e) => e.type === "launchpad.swap")
+    expect(swaps.map((e) => (e.payload as SwapEvent).side)).toEqual(["buy", "sell"])
+    expect(swaps.map((e) => (e.payload as SwapEvent).quoteAsset)).toEqual([
+      ZERO_ADDRESS,
+      ZERO_ADDRESS,
+    ])
+    expect(
+      await sql`select quote_asset, quote_decimals from indexer.hooks where address = ${HOOK}`,
+    ).toEqual([{ quote_asset: ZERO_ADDRESS, quote_decimals: 18 }])
+    expect(t.reports).toEqual([])
+  })
+
+  it("rollback removes the token, the pool and the events, and a replay writes them again", async () => {
+    const t = await launched()
+    const first = await rowsOf()
+    t.chain.reorg(f.blockNumber)
+    await t.idx.trigger()
+    expect(await rowsOf()).toEqual({ events: [], tokens: [], pools: [], launches: [] })
+    expect(t.pools.byId(POOL)).toBeUndefined()
+
+    // The block is on a new fork, so its senders are recorded again under the new hash.
+    t.chain.senders.delete(f.blockNumber)
+    addTx(t.chain, f)
+    await store.writeBatch([], [], {
+      cursor: { block: f.blockNumber - 1n, hash: t.chain.hashOf(f.blockNumber - 1n) },
+      head: t.chain.head,
+    })
+    await t.idx.trigger()
+    expect(await rowsOf()).toEqual(first)
   })
 })

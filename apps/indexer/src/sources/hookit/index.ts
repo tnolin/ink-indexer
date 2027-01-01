@@ -136,7 +136,7 @@ export type HookitDeps = {
   >
   logger: Logger
   /** Where warnings that need a person to look go; none by default. */
-  report?: Pick<Reporter, "warn">
+  report?: Pick<Reporter, "warn" | "error">
   pools: PoolRegistry
   ipfs: { gateway: string; fetch?: typeof fetch }
   /** Block-sender reads a backfill span keeps in flight; tests lower it. */
@@ -189,7 +189,7 @@ const groupKey = (log: ChainLog, launchId: bigint) =>
  */
 export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
   const { sql, chain, logger, pools } = deps
-  const report = deps.report ?? { warn: () => {} }
+  const report = deps.report ?? { warn: () => {}, error: () => {} }
   const curves = new Map<bigint, KnownClassic>()
   const knownHooks = new Set<Address>()
   const warned = new Set<Address>()
@@ -235,7 +235,7 @@ export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
         continue
       unlisted.add(factory)
       logger("warn", "Hookit lists a factory the indexer does not know", { factory })
-      report.warn("Hookit lists a factory the indexer does not know", { factory })
+      report.error("Hookit lists a factory the indexer does not know", { factory })
     }
   }
 
@@ -394,7 +394,7 @@ export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
           token: d.token,
           tx: log.transactionHash,
         })
-        report.warn("a Master launch was skipped for want of a configuration", {
+        report.error("a Master launch was skipped for want of a configuration", {
           token: d.token,
           tx: log.transactionHash,
           factory: log.address,
@@ -422,9 +422,14 @@ export function hookitSource(deps: HookitDeps): Source<HookitBatch, Rollback> {
       const g = group(log, d.launchId)
       const first = g.markets.get(0)
       if (!g.v3Configured || !first || g.markets.size < d.marketCount) {
-        const fields = { token: d.token, tx: log.transactionHash, factory: log.address }
+        const fields = {
+          token: d.token,
+          tx: log.transactionHash,
+          factory: log.address,
+          reason: !g.v3Configured ? "no configuration" : "a market is missing",
+        }
         logger("warn", "ignoring Hookit V3 launch without a configuration or market", fields)
-        report.warn("a V3 launch was skipped for want of a configuration or market", fields)
+        report.error("a V3 launch was skipped for want of a configuration or market", fields)
         return []
       }
       const antiMev = [...g.markets.values()].some((m) =>

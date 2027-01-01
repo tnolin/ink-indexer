@@ -4,6 +4,17 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## [indexer-v0.14.2] - 2027-01-01
+
+### Fixed
+
+- Indexer: tokens launched on Chimera's new pool hook are indexed, with their trades.
+- Indexer: skipped launches and changed launchpad contracts are reported to Sentry as errors.
+
+### Security
+
+- `ws` updated to 8.23.4 for GHSA-rx28-c24h-x234, GHSA-w7p6-25gg-jppr, GHSA-8862-65x6-997w and GHSA-25qv-j4h4-x525.
+
 ## [indexer-v0.14.1] - 2026-12-30
 
 ### Fixed

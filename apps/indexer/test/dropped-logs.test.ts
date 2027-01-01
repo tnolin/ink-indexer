@@ -67,7 +67,7 @@ type Case = {
   build(deps: {
     logger: Logger
     now: () => number
-    report: Pick<Reporter, "warn">
+    report: Pick<Reporter, "error">
   }): Promise<(logs: ChainLog[]) => Promise<unknown>>
 }
 
@@ -135,6 +135,7 @@ const CASES: Case[] = [
         pools: new PoolRegistry(),
         ipfs: { gateway: "https://gw.example" },
         ...d,
+        report: { warn: () => {}, ...d.report },
       })
       return processWith(source as never, 1, 0)
     },
@@ -212,7 +213,7 @@ for (const c of CASES) {
       if (level === "warn") warnings.push({ msg, fields: fields ?? {} })
     }
     const report = {
-      warn: (message: string, context?: Record<string, unknown>) =>
+      error: (message: string, context?: Record<string, unknown>) =>
         reports.push({ message, context }),
     }
     const dropWarnings = () => warnings.filter((w) => w.msg === DROPPED)
@@ -314,6 +315,25 @@ describe("droppedLogs", () => {
     })
     return { out, drop }
   }
+
+  it("reports each source and emitter under its own reason", () => {
+    const reasons: unknown[] = []
+    const dropper = (source: string) =>
+      droppedLogs({
+        source,
+        logger: () => {},
+        topics: [TSUNAMI_TOPICS.bought],
+        report: { error: (_, context) => reasons.push(context?.reason) },
+      })
+    const drop = dropper("t")
+    drop(log(X, 1))
+    drop(log(Y, 2))
+    dropper("u")(log(X, 3))
+    dropper("t")(log(X, 4))
+    expect(reasons[3]).toBe(reasons[0])
+    expect(new Set(reasons).size).toBe(3)
+    expect(reasons).not.toContain(undefined)
+  })
 
   it("past the emitter limit it logs one notice and no more warnings", () => {
     const { out, drop } = make(2)

@@ -2,6 +2,7 @@ import type { Sql } from "@ink-indexer/db"
 import { resetDb, workerDatabaseUrl } from "@ink-indexer/db/testing"
 import { type NftLaunchEvent, type NftSaleEvent, SCHEMA_VERSION } from "@ink-indexer/events"
 import {
+  CALAMARI_POOL_MANAGER,
   CHIMERA_FACTORY,
   type ChainLog,
   decodeChimeraCampaign,
@@ -795,10 +796,10 @@ describe("NFT source", () => {
     const from = firstBlock(logs)
 
     await idx.backfill(from, chain.head, ["nft-launches"])
-    // The factory's campaigns, then one read of the PoolManager's logs at each campaign's block.
+    // The factory's campaigns, then one read of both PoolManagers' logs at each campaign's block.
     expect(asked.map((f) => f.address)).toEqual([
       CHIMERA_FACTORY,
-      ...Array(5).fill(UNISWAP_V4_POOL_MANAGER),
+      ...Array(5).fill([UNISWAP_V4_POOL_MANAGER, CALAMARI_POOL_MANAGER]),
     ])
     expect(await count("nft_launches")).toBe(5)
     expect(await count("nft_sales")).toBe(0)

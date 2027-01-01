@@ -177,6 +177,7 @@ try {
         sql,
         chain,
         logger: log,
+        report: reporter,
         pools,
         combineNftx,
       }),

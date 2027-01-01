@@ -3,7 +3,7 @@ import { SCHEMA_VERSION } from "@ink-indexer/events"
 import { type Address, type Hash, pad } from "viem"
 import type { LogMeta } from "../inkypump/events"
 import { shortName, shortTicker } from "../metadata"
-import { CHIMERA_HOOK } from "../nft/constants"
+import { CALAMARI_POOL_MANAGER } from "../tsunami/constants"
 import type { ChainLog } from "../types"
 import { UNISWAP_V4_POOL_MANAGER } from "../v4/constants"
 import { type LaunchPool, launchPool } from "../v4/launch"
@@ -13,27 +13,44 @@ export function chimeraLaunchId(token: Address): Hash {
   return pad(token, { size: 32 })
 }
 
-export type ChimeraLaunchPool = LaunchPool
+export type ChimeraLaunchPool = LaunchPool & { poolManager: Address }
 
-export type ChimeraLaunchSkip = "no-initialize" | "hook" | "currencies" | "no-liquidity"
+export type ChimeraLaunchSkip = "no-initialize" | "two-managers" | "currencies" | "no-liquidity"
+
+const POOL_MANAGERS: readonly Address[] = [UNISWAP_V4_POOL_MANAGER, CALAMARI_POOL_MANAGER]
 
 /**
- * A campaign's pool in Uniswap's PoolManager, from the logs of the campaign's transaction. A pool
- * whose hook is not ChimeraHook404 is skipped.
+ * A campaign's pool, from the logs of the campaign's transaction in Uniswap's or Calamari's
+ * PoolManager. The pool id comes from the trusted factory, so the hook and quote asset of that pool
+ * are taken as they are. A pool id does not name its PoolManager: the liquidity must come from the
+ * one that emitted `Initialize`, and an id initialized in both is skipped.
  */
 export function chimeraLaunchPool(
   campaign: { txHash: Hash; poolId: Hash; token: Address },
   logs: ChainLog[],
 ): { pool: ChimeraLaunchPool } | { skip: ChimeraLaunchSkip } {
-  const found = launchPool({ ...campaign, poolManager: UNISWAP_V4_POOL_MANAGER }, logs)
-  if (!("pool" in found)) return found
-  return found.pool.hook !== CHIMERA_HOOK ? { skip: "hook" } : { pool: found.pool }
+  const initialized = POOL_MANAGERS.flatMap((poolManager) => {
+    const found = launchPool({ ...campaign, poolManager }, logs)
+    return "skip" in found && found.skip === "no-initialize" ? [] : [{ poolManager, found }]
+  })
+  const [first, second] = initialized
+  if (!first) return { skip: "no-initialize" }
+  if (second) return { skip: "two-managers" }
+  const { poolManager, found } = first
+  return "pool" in found ? { pool: { ...found.pool, poolManager } } : found
 }
 
 /** The `launchpad.launch` of a Chimera campaign: the token trades in its pool from the first block. */
 export function chimeraLaunchEvent(
   c: { token: Address; creator: Address; poolId: Hash },
-  ctx: { quoteAsset: Address; supply: bigint; name: string | null; ticker: string | null },
+  ctx: {
+    quoteAsset: Address
+    hook: Address
+    poolManager: Address
+    supply: bigint
+    name: string | null
+    ticker: string | null
+  },
   m: LogMeta,
 ): LaunchEvent {
   return {
@@ -47,7 +64,7 @@ export function chimeraLaunchEvent(
     logIndex: m.logIndex,
     blockNumber: m.blockNumber.toString(),
     blockTimestamp: m.blockTimestamp,
-    hook: CHIMERA_HOOK,
+    hook: ctx.hook,
     creator: c.creator,
     name: shortName(ctx.name),
     ticker: shortTicker(ctx.ticker),
@@ -59,7 +76,7 @@ export function chimeraLaunchEvent(
     totalSupply: ctx.supply.toString(),
     startsInPool: true,
     poolId: c.poolId,
-    poolManager: UNISWAP_V4_POOL_MANAGER,
+    poolManager: ctx.poolManager,
     customHook: false,
     hookModules: null,
   }

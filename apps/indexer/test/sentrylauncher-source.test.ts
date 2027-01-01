@@ -64,7 +64,7 @@ async function setup(opts: { live?: boolean; fetch?: typeof fetch } = {}) {
     if (level === "warn") warnings.push({ msg, fields })
   }
   const report = {
-    warn: (message: string, context?: Record<string, unknown>) =>
+    error: (message: string, context?: Record<string, unknown>) =>
       void reports.push({ message, context }),
   }
   const chain = new FakeChain(64_000_000n)
@@ -499,12 +499,47 @@ describe("warnings about the factories", () => {
 
   it("reports pair changes and upgrades once each while live, with factory and transaction", async () => {
     const reports = await run(true, changes)
+    expect(reports.map((r) => r.context?.change)).toEqual(["added", "set", undefined, undefined])
+    expect(reports.slice(0, 2).map((r) => r.context?.pair)).toEqual([WETH, ZERO_ADDRESS])
     expect(reports.map((r) => [r.message, r.context?.factory, r.context?.tx])).toEqual([
       ["a Sentry factory changed its pairs", SENTRYLAUNCHER_V4_FACTORY, TX],
       ["a Sentry factory changed its pairs", SENTRYLAUNCHER_V5_FACTORY, TX],
       ["a Sentry factory was upgraded", SENTRYLAUNCHER_V4_FACTORY, TX],
       ["a Sentry factory was upgraded", SENTRYLAUNCHER_V5_FACTORY, TX],
     ])
+  })
+
+  /** The reason of each report, which with the message decides its Sentry issue. */
+  const reasons = async (logs: ChainLog[]) => (await run(true, logs)).map((r) => r.context?.reason)
+  const other = pad("0xcc")
+  const added = (factory: Address, pair: Hex) =>
+    factoryLog(factory, [SENTRYLAUNCHER_TOPICS.baseTokenAdded, pair, word], 1)
+  const removed = (factory: Address, pair: Hex) =>
+    factoryLog(factory, [SENTRYLAUNCHER_TOPICS.baseTokenRemoved, pair], 2)
+  const upgraded = (factory: Address, transactionHash: Hash): ChainLog => ({
+    ...factoryLog(factory, [SENTRYLAUNCHER_TOPICS.upgraded, word], 3),
+    transactionHash,
+  })
+
+  it("gives each factory, kind of change and pair its own reason", async () => {
+    const found = await reasons([
+      added(SENTRYLAUNCHER_V4_FACTORY, word),
+      added(SENTRYLAUNCHER_V4_FACTORY, other),
+      removed(SENTRYLAUNCHER_V4_FACTORY, word),
+      added(SENTRYLAUNCHER_V5_FACTORY, word),
+    ])
+    expect(new Set(found).size).toBe(4)
+    expect(await reasons([added(SENTRYLAUNCHER_V4_FACTORY, word)])).toEqual([found[0]])
+  })
+
+  it("gives each factory's upgrade transaction its own reason", async () => {
+    const found = await reasons([
+      upgraded(SENTRYLAUNCHER_V4_FACTORY, TX),
+      upgraded(SENTRYLAUNCHER_V4_FACTORY, other),
+      upgraded(SENTRYLAUNCHER_V5_FACTORY, TX),
+    ])
+    expect(new Set(found).size).toBe(3)
+    expect(await reasons([upgraded(SENTRYLAUNCHER_V4_FACTORY, TX)])).toEqual([found[0]])
   })
 
   it("reports a factory's launch event that does not decode", async () => {

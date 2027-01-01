@@ -58,6 +58,7 @@ The contracts ink-indexer reads on Ink mainnet (chain ID 57073).
 | --- | --- |
 | Factory | [`0xa66c05f14e79f40952531c20de0b60282e3800be`](https://explorer.inkonchain.com/address/0xa66c05f14e79f40952531c20de0b60282e3800be) |
 | Pool hook | [`0x2eebd90bf253a27961624762f73eee1409c52dcc`](https://explorer.inkonchain.com/address/0x2eebd90bf253a27961624762f73eee1409c52dcc) |
+| Pool hook (native ETH pools, in the Calamari PoolManager) | [`0x680af79c5efc04bbe170add64242a70f36ebaddc`](https://explorer.inkonchain.com/address/0x680af79c5efc04bbe170add64242a70f36ebaddc) |
 
 ## Tsunami
 

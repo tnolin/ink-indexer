@@ -1,6 +1,7 @@
 import { type Address, type Hash, type Hex, toEventSelector } from "viem"
 import { describe, expect, it } from "vitest"
 import {
+  CALAMARI_POOL_MANAGER,
   CHIMERA_HOOK,
   type ChainLog,
   chimeraLaunchEvent,
@@ -15,6 +16,7 @@ import {
   SWAP_TOPIC,
   TSUNAMI_TOPICS,
   UNISWAP_V4_POOL_MANAGER,
+  ZERO_ADDRESS,
 } from "../src/index"
 import { loadChimeraFixture } from "./fixtures"
 
@@ -94,6 +96,7 @@ describe("a Chimera campaign's launch pool", () => {
         quoteAsset: WETH,
         tokenIsCurrency0: false,
         hook: HOOK,
+        poolManager: UNISWAP_V4_POOL_MANAGER,
         tickLower: -887220,
         tickUpper: 62160,
       },
@@ -107,6 +110,7 @@ describe("a Chimera campaign's launch pool", () => {
         quoteAsset: WETH,
         tokenIsCurrency0: true,
         hook: HOOK,
+        poolManager: UNISWAP_V4_POOL_MANAGER,
         tickLower: -203520,
         tickUpper: 887220,
       },
@@ -129,14 +133,37 @@ describe("a Chimera campaign's launch pool", () => {
     })
   })
 
-  it("a pool whose hook is not ChimeraHook404 is skipped with reason hook (synthetic)", () => {
+  it("a pool with another hook, quoted in native ETH in Calamari's PoolManager, is the launch pool", () => {
+    const f = loadChimeraFixture("chimera-eth-launch")
+    const c = decodeChimeraCampaign(f.logs.find((l) => decodeChimeraCampaign(l))!)!
+    expect(
+      chimeraLaunchPool({ txHash: f.txHash, poolId: c.poolId, token: c.token }, f.logs),
+    ).toEqual({
+      pool: {
+        quoteAsset: ZERO_ADDRESS,
+        tokenIsCurrency0: false,
+        hook: "0x680af79c5efc04bbe170add64242a70f36ebaddc",
+        poolManager: CALAMARI_POOL_MANAGER,
+        tickLower: expect.any(Number),
+        tickUpper: 69060,
+      },
+    })
+  })
+
+  it("a pool id initialized in both PoolManagers gives two-managers (synthetic)", () => {
     const { f, key } = campaignOf("chimera-wired-launch")
     const init = poolLog(INITIALIZE_TOPIC)
-    // The hook address is the first word of the data after fee and tick spacing.
-    const data = init.data.replace(HOOK.slice(2), "1".repeat(40)) as Hex
-    expect(data).not.toBe(init.data)
-    const logs = f.logs.map((l) => (l.logIndex === init.logIndex ? { ...l, data } : l))
-    expect(chimeraLaunchPool(key, logs)).toEqual({ skip: "hook" })
+    const twin = { ...init, address: CALAMARI_POOL_MANAGER, logIndex: 999 }
+    expect(chimeraLaunchPool(key, [...f.logs, twin])).toEqual({ skip: "two-managers" })
+  })
+
+  it("liquidity from the other PoolManager is not the launch range (synthetic)", () => {
+    const { f, key } = campaignOf("chimera-wired-launch")
+    const mod = poolLog(MODIFY_LIQUIDITY_TOPIC)
+    const logs = f.logs.map((l) =>
+      l.logIndex === mod.logIndex ? { ...l, address: CALAMARI_POOL_MANAGER } : l,
+    )
+    expect(chimeraLaunchPool(key, logs)).toEqual({ skip: "no-liquidity" })
   })
 
   it("no Initialize gives no-initialize", () => {
@@ -171,7 +198,14 @@ describe("a Chimera launch event", () => {
     const { log, c, f } = campaignOf("chimera-wired-launch")
     const event = chimeraLaunchEvent(
       c,
-      { quoteAsset: WETH, supply: 999000000000000000000n, name: "WIRED", ticker: "WIRED" },
+      {
+        quoteAsset: WETH,
+        hook: HOOK,
+        poolManager: UNISWAP_V4_POOL_MANAGER,
+        supply: 999000000000000000000n,
+        name: "WIRED",
+        ticker: "WIRED",
+      },
       {
         txHash: f.txHash,
         logIndex: log.logIndex,
@@ -215,7 +249,14 @@ describe("a Chimera launch event", () => {
     const { log, c, f } = campaignOf("chimera-wired-launch")
     const event = chimeraLaunchEvent(
       c,
-      { quoteAsset: WETH, supply: 1n, name: `A\u0000${"b".repeat(298)}`, ticker: "T".repeat(40) },
+      {
+        quoteAsset: WETH,
+        hook: HOOK,
+        poolManager: UNISWAP_V4_POOL_MANAGER,
+        supply: 1n,
+        name: `A\u0000${"b".repeat(298)}`,
+        ticker: "T".repeat(40),
+      },
       { txHash: f.txHash, logIndex: log.logIndex, blockNumber: f.blockNumber, blockTimestamp: 1 },
     )
     expect(event.name).not.toContain("\u0000")

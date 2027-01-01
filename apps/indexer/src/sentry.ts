@@ -58,6 +58,9 @@ export function initSentry(env: Record<string, string | undefined>, sdk: Sdk = S
     dsn: env.SENTRY_DSN,
     release: env.SENTRY_RELEASE || undefined,
     environment: "production",
+    // The SDK's default adds a synthetic exception to every message, which titles the issue after
+    // the calling frame (Object.warn) instead of the message. Captured errors keep their own stack.
+    attachStacktrace: false,
     dataCollection: {
       userInfo: false,
       cookies: false,
@@ -91,12 +94,17 @@ export function initSentry(env: Record<string, string | undefined>, sdk: Sdk = S
       }
     },
   })
+  // One issue per message and reason, so a new reason opens its own issue.
+  const send = (level: "warning" | "error", message: string, context?: Record<string, unknown>) =>
+    void sdk.captureMessage(message, {
+      level,
+      extra: context,
+      fingerprint: context?.reason === undefined ? [message] : [message, String(context.reason)],
+    })
   return {
     capture: (err) => void sdk.captureException(err),
-    warn: (message, context) =>
-      void sdk.captureMessage(message, { level: "warning", extra: context }),
-    error: (message, context) =>
-      void sdk.captureMessage(message, { level: "error", extra: context }),
+    warn: (message, context) => send("warning", message, context),
+    error: (message, context) => send("error", message, context),
     flush: (ms) => sdk.flush(ms),
   }
 }

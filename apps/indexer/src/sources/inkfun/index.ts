@@ -92,7 +92,7 @@ export type InkfunDeps = {
   /** The clock the dropped-log warning limit reads; tests inject one. */
   now?: () => number
   /** Where a trusted contract's undecodable log is reported; none by default. */
-  report?: Pick<Reporter, "warn">
+  report?: Pick<Reporter, "error">
 }
 
 type Item = { log: ChainLog; d: InkfunLog }
