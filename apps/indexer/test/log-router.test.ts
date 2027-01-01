@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import {
   ContractFunctionExecutionError,
   HttpRequestError,
@@ -8,6 +9,8 @@ import {
 } from "viem"
 import { describe, expect, it } from "vitest"
 import {
+  connectRpc,
+  DEFAULT_WS_URLS,
   type GetLogsParams,
   isConnectionError,
   isSocketError,
@@ -15,6 +18,7 @@ import {
   LogRouter,
   type LogTransport,
   RANGE_DOUBLE_MS,
+  RANGE_SEEDS,
   seedFor,
 } from "../src/rpc"
 
@@ -63,9 +67,55 @@ const NO_FILTER: LogFilter = { topics: [] }
 describe("seedFor", () => {
   it("uses the measured caps by hostname", () => {
     expect(seedFor("wss://ink.drpc.org")).toBe(100)
-    expect(seedFor("wss://rpc-qnd.inkonchain.com")).toBe(10_000)
+    expect(RANGE_SEEDS["rpc-ten.inkonchain.com"]).toBe(1_000)
     expect(seedFor("wss://ws-gel.inkonchain.com")).toBe(1_000)
     expect(seedFor("wss://example.com/rpc")).toBe(1_000)
+  })
+})
+
+describe("default endpoints", () => {
+  // New heads are subscribed to on the first WebSocket endpoint, so it must serve eth_subscribe.
+  it("connects to these when none is configured", () => {
+    expect(DEFAULT_WS_URLS).toEqual([
+      "wss://rpc-ten.inkonchain.com",
+      "wss://ink.drpc.org",
+      "wss://ws-gel.inkonchain.com",
+    ])
+  })
+})
+
+describe("a response that is too large", () => {
+  // Recorded from rpc-ten.inkonchain.com for a span with more than 20,000 swaps.
+  const refusal = JSON.parse(
+    readFileSync(new URL("./fixtures/rpc-ten-too-many-results.json", import.meta.url), "utf8"),
+  )
+
+  it("halves the range and keeps the filter's lists whole", async () => {
+    const asked: { blocks: number; addresses: number }[] = []
+    const fetchFn = (async (_: unknown, init: { body: string }) => {
+      const { id, method, params } = JSON.parse(init.body)
+      const answer = (body: object) => Response.json({ jsonrpc: "2.0", id, ...body })
+      if (method === "eth_chainId") return answer({ result: "0xdef1" })
+      if (method === "eth_blockNumber") return answer({ result: "0x100000" })
+      const blocks = Number(params[0].toBlock) - Number(params[0].fromBlock) + 1
+      asked.push({ blocks, addresses: params[0].address.length })
+      return answer(blocks > 500 ? { error: refusal.error } : { result: [] })
+    }) as unknown as typeof fetch
+    const { router } = await connectRpc(["https://rpc-ten.inkonchain.com"], quiet, {
+      fetchFn,
+      rank: false,
+    })
+    const filter: LogFilter = {
+      address: [`0x${"a".repeat(40)}`, `0x${"b".repeat(40)}`],
+      topics: [[`0x${"1".repeat(64)}`]],
+    }
+    const { toBlock } = await router.getLogs(1n, 10_000n, filter)
+    expect(toBlock).toBe(500n)
+    expect(asked).toEqual([
+      { blocks: 1_000, addresses: 2 },
+      { blocks: 500, addresses: 2 },
+    ])
+    expect(router.ranges()[0]).toMatchObject({ range: 500, healthy: true })
   })
 })
 
@@ -575,11 +625,11 @@ describe("repeated failures", () => {
 describe("http failures", () => {
   const fetchFailure = () =>
     new HttpRequestError({
-      url: "https://rpc-qnd.inkonchain.com/",
+      url: "https://rpc-ten.inkonchain.com/",
       cause: new TypeError("fetch failed"),
     })
   const status = (n: number) =>
-    new HttpRequestError({ url: "https://rpc-qnd.inkonchain.com/", status: n })
+    new HttpRequestError({ url: "https://rpc-ten.inkonchain.com/", status: n })
 
   it("classifies fetch-level failures, also through causes, apart from HTTP status errors", () => {
     expect(isConnectionError(fetchFailure())).toBe(true)

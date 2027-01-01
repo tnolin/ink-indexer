@@ -24,7 +24,7 @@ const collectionsArg = process.argv.indexOf("--collections")
 const REPLAY_ARG = collectionsArg > 0 ? (process.argv[collectionsArg + 1] ?? "") : ""
 const KEY = process.env.OPENSEA_API_KEY ?? ""
 if (!KEY && !CHIMERA_ONLY && !MATCHED_TX) throw new Error("OPENSEA_API_KEY is not set")
-const RPC_URL = process.env.INK_RPC ?? "https://rpc-qnd.inkonchain.com"
+const RPC_URL = process.env.INK_RPC ?? "https://rpc-ten.inkonchain.com"
 const ROOT = join(import.meta.dirname, "..")
 const CHAIN_DIR = join(ROOT, "packages/sdk/test/fixtures/nft")
 const OPENSEA_DIR = join(ROOT, "apps/indexer/test/fixtures/opensea")
