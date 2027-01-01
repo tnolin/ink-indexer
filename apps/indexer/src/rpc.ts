@@ -38,13 +38,15 @@ export type Clock = { now(): number; sleep(ms: number): Promise<void> }
 /** Measured eth_getLogs caps (blocks per call). The starting range is also each transport's ceiling. */
 export const RANGE_SEEDS: Record<string, number> = {
   "ink.drpc.org": 100,
-  "rpc-qnd.inkonchain.com": 10_000,
+  // Takes 10,000 blocks but refuses more than 20,000 results, which the indexer's busiest filters pass in far fewer.
+  "rpc-ten.inkonchain.com": 1_000,
   "ws-gel.inkonchain.com": 1_000,
   "rpc-gel.inkonchain.com": 1_000,
 }
+// New heads are subscribed to on the first WebSocket endpoint; ink.drpc.org does not serve eth_subscribe.
 export const DEFAULT_WS_URLS = [
+  "wss://rpc-ten.inkonchain.com",
   "wss://ink.drpc.org",
-  "wss://rpc-qnd.inkonchain.com",
   "wss://ws-gel.inkonchain.com",
 ]
 

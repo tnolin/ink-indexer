@@ -29,7 +29,7 @@ function flag(name: string): bigint {
 const from = flag("from")
 const to = flag("to")
 if (from > to) throw new Error("--from must not exceed --to")
-const rpcUrl = process.env.INK_RPC ?? "https://rpc-qnd.inkonchain.com"
+const rpcUrl = process.env.INK_RPC ?? "https://rpc-ten.inkonchain.com"
 const outDir = join(import.meta.dirname, "../apps/indexer/test/fixtures/inkypump-range")
 
 /** Bigints are stored as "123n" strings, as in the SDK fixtures. */

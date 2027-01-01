@@ -55,7 +55,7 @@ const connect = (modes: Record<string, Mode>, opts: { rank?: boolean } = { rank:
 describe("httpUrlFor", () => {
   it("keeps host and path, and maps Ink's websocket-only Gelato host to its http host", () => {
     expect(httpUrlFor("wss://ink.drpc.org")).toBe("https://ink.drpc.org/")
-    expect(httpUrlFor("wss://rpc-qnd.inkonchain.com/x")).toBe("https://rpc-qnd.inkonchain.com/x")
+    expect(httpUrlFor("wss://rpc-ten.inkonchain.com/x")).toBe("https://rpc-ten.inkonchain.com/x")
     expect(httpUrlFor("wss://ws-gel.inkonchain.com")).toBe("https://rpc-gel.inkonchain.com/")
     expect(httpUrlFor("ws://localhost:8545")).toBe("http://localhost:8545/")
   })

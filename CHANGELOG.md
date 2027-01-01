@@ -4,6 +4,12 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## [indexer-v0.14.3] - 2027-01-01
+
+### Fixed
+
+- Indexer: the default endpoint `rpc-qnd.inkonchain.com`, which no longer answers, is replaced by `rpc-ten.inkonchain.com`.
+
 ## [indexer-v0.14.2] - 2027-01-01
 
 ### Fixed

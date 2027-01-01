@@ -11,7 +11,7 @@ import { ink } from "viem/chains"
 
 const client = createPublicClient({
   chain: ink,
-  transport: http(process.env.INK_RPC_HTTP_URL ?? "https://rpc-qnd.inkonchain.com"),
+  transport: http(process.env.INK_RPC_HTTP_URL ?? "https://rpc-ten.inkonchain.com"),
 })
 const head = await client.getBlockNumber()
 
