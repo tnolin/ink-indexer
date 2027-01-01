@@ -11,6 +11,8 @@ import {
   METADATA_ACTIVE_S,
   METADATA_REFRESH_MS,
   METADATA_SLOW_REFRESH_MS,
+  NEW_LAUNCH_RETRY_MS,
+  NEW_LAUNCH_S,
   SCHEDULER_TICK_MS,
   SLOW_JOB_EVERY_MS,
   TRANSIENT_RETRY_MS,
@@ -38,10 +40,19 @@ export function nextDiscoveryDelay(failures: number): number | null {
  * How long until a collection's page is read again: a day for one with a mint or sale in the last
  * week, whatever its verdict, and a week for one with neither. A mint or sale stored for a
  * collection whose read is further away than a day makes it due at once (`writeRows`).
+ *
+ * A collection launched on Chimera within the last hour is read again after a minute while it has no
+ * name or image: OpenSea fills them in shortly after a launch. `page` is the page just read.
  */
-async function refreshDelay(sql: Sql, contract: string): Promise<number> {
-  const [row] = await sql<{ slow: boolean }[]>`
-    select not (
+async function refreshDelay(sql: Sql, contract: string, page: OsCollection): Promise<number> {
+  const [row] = await sql<
+    { slow: boolean; launched: boolean; name: string | null; image_url: string | null }[]
+  >`
+    select c.name, c.image_url,
+      exists (select 1 from indexer.nft_launches l
+        where l.collection = c.contract and l.launchpad = 'chimera'
+          and l.block >= h.block - ${NEW_LAUNCH_S / BLOCK_S}) as launched,
+      not (
       exists (select 1 from indexer.nft_mints m
         where m.contract = c.contract and m.block >= h.block - ${METADATA_ACTIVE_S / BLOCK_S})
       or exists (select 1 from indexer.nft_sales s
@@ -50,6 +61,9 @@ async function refreshDelay(sql: Sql, contract: string): Promise<number> {
     from indexer.nft_collections c
     left join indexer.cursors h on h.source = ${CURSOR_ROW}
     where c.contract = ${contract}`
+  // The row as it is once the page is stored.
+  const stored = { ...row, ...pageColumns(page) }
+  if (row?.launched && (stored.name === null || !stored.image_url)) return NEW_LAUNCH_RETRY_MS
   return row?.slow ? METADATA_SLOW_REFRESH_MS : METADATA_REFRESH_MS
 }
 
@@ -93,6 +107,17 @@ export function supplyColumn(c: OsCollection): { total_supply?: number } {
 /** When the page is read again after the creator's account could not be read. */
 const accountRetryMs = (failed: Extract<OsResult<unknown>, { ok: false }>) =>
   failed.reason === "error" ? ACCOUNT_RETRY_MS : TRANSIENT_RETRY_MS
+
+/** The wait until the next page read: the page's own, or the account's retry when that is sooner. */
+async function nextReadMs(
+  sql: Sql,
+  contract: string,
+  page: OsCollection,
+  accountFailed: Extract<OsResult<unknown>, { ok: false }> | null,
+): Promise<number> {
+  const wait = await refreshDelay(sql, contract, page)
+  return accountFailed ? Math.min(wait, accountRetryMs(accountFailed)) : wait
+}
 
 const same = (a: unknown, b: unknown) =>
   a instanceof Date && b instanceof Date ? a.getTime() === b.getTime() : a === b
@@ -223,7 +248,7 @@ export function createDiscoveryJob(deps: OsJobDeps): Job {
         next_discovery_at: null,
         ...(rediscovery ? {} : { discovered_at: new Date(t) }),
         next_metadata_at: new Date(
-          t + (accountFailed ? accountRetryMs(accountFailed) : await refreshDelay(sql, contract)),
+          t + (await nextReadMs(sql, contract, page.value, accountFailed)),
         ),
         // The page gates only change with the slug, the page or the creator; the metadata refresh
         // marks the verdict for the others.
@@ -315,8 +340,7 @@ export function createMetadataJob(deps: OsJobDeps): Job {
           ...columns,
           ...supplyColumn(page.value),
           next_metadata_at: new Date(
-            now() +
-              (accountFailed ? accountRetryMs(accountFailed) : await refreshDelay(sql, contract)),
+            now() + (await nextReadMs(sql, contract, page.value, accountFailed)),
           ),
           ...(changed || (account?.ok && account.value.verified !== (cached?.verified ?? false))
             ? { verdict_dirty: true }
