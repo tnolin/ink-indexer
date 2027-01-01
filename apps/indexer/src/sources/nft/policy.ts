@@ -52,6 +52,10 @@ export const METADATA_REFRESH_MS = DAY_MS
 export const METADATA_SLOW_REFRESH_MS = 7 * DAY_MS
 /** A collection with a mint or a sale this recent (7 days) is read at the daily pace. */
 export const METADATA_ACTIVE_S = 7 * 86400
+/** A collection just launched on Chimera whose page has no name or image is read again this soon... */
+export const NEW_LAUNCH_RETRY_MS = MINUTE_MS
+/** ...for this long after its launch block (1 hour). */
+export const NEW_LAUNCH_S = 3600
 
 /** A SeaDrop configuration log makes the drop page due this soon, unless it is due sooner. */
 export const DROPS_DEBOUNCE_MS = 5 * MINUTE_MS

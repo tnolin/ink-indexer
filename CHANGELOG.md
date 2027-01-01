@@ -4,6 +4,12 @@ Notable changes are listed here. The format follows [Keep a Changelog](https://k
 
 ## Unreleased
 
+## [indexer-v0.14.4] - 2027-01-01
+
+### Fixed
+
+- Indexer: the page of a collection just launched on Chimera is read every minute for up to an hour until it has a name and an image.
+
 ## [indexer-v0.14.3] - 2027-01-01
 
 ### Fixed

@@ -547,6 +547,123 @@ const mintOf = (contract: string): NftBatch["mints"][number] => ({
   block: 90n,
 })
 
+describe("a collection just launched on Chimera", () => {
+  type Page = { name?: string; image_url?: string }
+  const recordedPage = recorded("collections/ink-hornet").body as Required<Page> & object
+
+  /** Hornet's routes, with a page that the test can change between reads. */
+  function hornet(first: Page, account?: FakeResponse) {
+    const page = { body: { ...recordedPage, ...first } }
+    const routes = discoveryRoutes(HORNET, "ink-hornet")
+    const owner = (recordedPage as unknown as { owner: string }).owner
+    const s = setup({
+      ...routes,
+      "/collections/ink-hornet": () => ({ status: 200, body: page.body }),
+      ...(account ? { [`/accounts/${owner}`]: account } : {}),
+    })
+    return { ...s, page }
+  }
+  const launch = (launchpad: string) =>
+    sql`
+      insert into indexer.nft_launches ${sql({
+        collection: HORNET,
+        launchpad,
+        campaign_id: 1,
+        token: WIRED,
+        core: WIRED,
+        pool_id: `0x${"22".repeat(32)}`,
+        rewards: WIRED,
+        vault: WIRED,
+        creator: WIRED,
+        block: 90,
+      })}`
+  /** The wait between the read that just ran and the next one. */
+  const wait = async () => (await rowOf(HORNET)).next_metadata_at.getTime() - clock
+  const readAfter = async (s: ReturnType<typeof hornet>, ms: number) => {
+    clock += ms
+    await s.scheduler.tick()
+  }
+
+  for (const [missing, first] of [
+    ["an image", { image_url: "" }],
+    ["a name", { name: "" }],
+  ] as const) {
+    it(`a page without ${missing} is read again a minute later, until it has one (synthetic)`, async () => {
+      const s = hornet(first)
+      await addCollection(HORNET)
+      await launch("chimera")
+      await s.scheduler.tick()
+      expect(await wait()).toBe(MIN)
+
+      // Read again, unchanged: no second event.
+      await readAfter(s, MIN)
+      expect(await wait()).toBe(MIN)
+      expect(await eventsOf("nft.collection")).toHaveLength(1)
+
+      s.page.body = { ...recordedPage }
+      await readAfter(s, MIN)
+      expect(await wait()).toBe(7 * DAY)
+      const events = await eventsOf<NftCollectionEvent>("nft.collection")
+      expect(events).toHaveLength(2)
+      expect(events[1]).toMatchObject({
+        name: recordedPage.name,
+        imageUrl: recordedPage.image_url,
+      })
+    })
+  }
+
+  it("an hour after the launch the normal wait returns (synthetic)", async () => {
+    const s = hornet({ image_url: "" })
+    await addCollection(HORNET)
+    await launch("chimera")
+    await s.scheduler.tick()
+
+    // The launch is at block 90, and Ink has one block a second.
+    await sql`update indexer.cursors set block = ${90 + 3600}`
+    await readAfter(s, MIN)
+    expect(await wait()).toBe(MIN)
+
+    await sql`update indexer.cursors set block = ${90 + 3601}`
+    await readAfter(s, MIN)
+    expect(await wait()).toBe(7 * DAY)
+  })
+
+  it("a stored image counts when the page names none (synthetic)", async () => {
+    const s = hornet({ image_url: "" })
+    await addCollection(HORNET, { image_url: "https://example.com/a.png" })
+    await launch("chimera")
+    await s.scheduler.tick()
+    expect(await wait()).toBe(7 * DAY)
+  })
+
+  for (const [kind, launchpad, first] of [
+    ["a Chimera collection with a name and an image", "chimera", {}],
+    ["an NFTX collection without an image", "nftx", { image_url: "" }],
+    ["a collection with no launch and no image", null, { image_url: "" }],
+  ] as const) {
+    it(`${kind} keeps the normal wait (synthetic)`, async () => {
+      const s = hornet(first)
+      await addCollection(HORNET)
+      if (launchpad) await launch(launchpad)
+      await s.scheduler.tick()
+      expect(await wait()).toBe(7 * DAY)
+      await sql`update indexer.nft_collections set next_metadata_at = ${new Date(clock)}`
+      await readAfter(s, MIN)
+      expect(await wait()).toBe(7 * DAY)
+    })
+  }
+
+  it("a failed account read does not delay the next page read past a minute (synthetic)", async () => {
+    const s = hornet({ image_url: "" }, { status: 500, body: {} })
+    await addCollection(HORNET)
+    await launch("chimera")
+    await s.scheduler.tick()
+    expect(await wait()).toBe(MIN)
+    await readAfter(s, MIN)
+    expect(await wait()).toBe(MIN)
+  })
+})
+
 describe("page read pulled forward by activity", () => {
   const SLUGGED = { slug: "some-slug", next_discovery_at: null }
   /** Puts the collection's next page read `ms` from now, by the database clock. */
