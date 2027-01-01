@@ -316,6 +316,25 @@ describe("droppedLogs", () => {
     return { out, drop }
   }
 
+  it("reports each source and emitter under its own reason", () => {
+    const reasons: unknown[] = []
+    const dropper = (source: string) =>
+      droppedLogs({
+        source,
+        logger: () => {},
+        topics: [TSUNAMI_TOPICS.bought],
+        report: { error: (_, context) => reasons.push(context?.reason) },
+      })
+    const drop = dropper("t")
+    drop(log(X, 1))
+    drop(log(Y, 2))
+    dropper("u")(log(X, 3))
+    dropper("t")(log(X, 4))
+    expect(reasons[3]).toBe(reasons[0])
+    expect(new Set(reasons).size).toBe(3)
+    expect(reasons).not.toContain(undefined)
+  })
+
   it("past the emitter limit it logs one notice and no more warnings", () => {
     const { out, drop } = make(2)
     for (const [i, a] of [X, Y, STRANGER, STRANGER, X].entries()) drop(log(a, i))

@@ -123,14 +123,18 @@ export function sentrylauncherSource(deps: {
       if (d.kind === "launched") {
         found.push({ ...d, poolManager, log, factory: log.address })
       } else if (live) {
-        // A backfill reads old changes, which need no one's attention.
+        // A backfill reads old changes, which need no one's attention. The reason is specific
+        // enough that the next upgrade or pair change opens its own issue.
         const fields = { factory: log.address, tx: log.transactionHash }
         if (d.kind === "upgraded")
-          report.error("a Sentry factory was upgraded", { ...fields, reason: "upgraded" })
+          report.error("a Sentry factory was upgraded", {
+            ...fields,
+            reason: `upgraded ${log.address} ${log.transactionHash}`,
+          })
         else
           report.error("a Sentry factory changed its pairs", {
             ...fields,
-            reason: d.change,
+            reason: `${d.change} ${log.address} ${d.pair}`,
             change: d.change,
             pair: d.pair,
           })

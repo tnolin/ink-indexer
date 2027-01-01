@@ -57,6 +57,8 @@ export function droppedLogs(deps: {
         emitter: log.address,
         tx: log.transactionHash,
         logIndex: log.logIndex,
+        // The reason names the source and emitter, so each contract opens its own issue.
+        reason: `${source} ${log.address}`,
       })
     } else if (at - seen.last < interval) {
       seen.dropped += 1

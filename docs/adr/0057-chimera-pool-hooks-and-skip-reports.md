@@ -24,7 +24,7 @@ Status: Accepted
 - a Sentry factory upgraded or with changed pairs;
 - a trusted contract's log that does not decode, the Chimera factory's `CampaignCreated` included.
 
-Messages carry no stack trace and are fingerprinted by message and reason.
+Messages carry no stack trace and are fingerprinted by message and reason. A skipped launch's reason says why it was skipped. An undecodable log's reason names the source and emitter, a pair change's the factory, kind of change and pair, and an upgrade's the factory and transaction.
 
 ## Consequences
 
